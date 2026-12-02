@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<!--
+  ===================================================================
+  영업소 CCTV 관리
+  버전 : v20261202-06
+  (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
+   예) v20261202-06 = 2026년 12월 2일에 여섯 번째로 고친 버전)
+
+  무엇을 하는 프로그램인가 :
+    1) 노선별 차량 명단을 한 번 넣어 둡니다
+    2) CCTV 고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다
+    3) 그 내용이 '현황판'에 색으로 표시되고, 기록은 계속 쌓입니다
+    4) 저장장치(팩)가 어느 차에 꽂혀 있는지, 어디로 옮겼는지 관리합니다
+    5) 월별 현황을 종이 양식 모양으로 인쇄합니다
+  ===================================================================
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영업소 CCTV 관리</title>
+<style>
+  :root{
+    --primary:#2f6fed; --bg:#f4f5f9; --card:#ffffff; --text:#1f2430;
+    --muted:#8089a0; --border:#e3e6ef; --radius:14px;
+    --ok:#16a34a; --bad:#dc2626; --warn:#d97706;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; padding:16px; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic","맑은 고딕",sans-serif;
+    font-size:15px; line-height:1.5;
+  }
+  .wrap{ max-width:1100px; margin:0 auto; }
+  h1{ font-size:20px; margin:0 0 4px 0; }
+  h2{ font-size:15px; margin:0 0 10px 0; display:flex; align-items:center; gap:7px; }
+  .icon{ font-size:17px; }
+  .badge{ font-size:11.5px; color:var(--primary); font-weight:700; margin-left:6px; }
+  .sub{ font-size:12.5px; color:var(--muted); margin:0 0 12px 0; line-height:1.6; }
+  .card{
+    background:var(--card); border-radius:var(--radius); padding:16px;
+    margin-bottom:14px; border:1px solid var(--border);
+  }
+  label{ display:block; font-size:12.5px; font-weight:700; margin:12px 0 5px 0; }
+  .hint{ font-weight:400; color:var(--muted); margin-left:4px; }
+  input,select,textarea{
+    width:100%; padding:11px 12px; border:1.5px solid var(--border);
+    border-radius:10px; font-size:15px; font-family:inherit; background:#fffdf7;
+  }
+  input:focus,select:focus,textarea:focus{ outline:none; border-color:var(--primary); background:#fff; }
+  textarea{ resize:vertical; }
+  button{ border:none; border-radius:10px; cursor:pointer; font-family:inherit; }
+  .btn-main{ background:var(--primary); color:#fff; padding:13px 20px; font-size:15px; font-weight:700; }
+  .btn-reset{ background:#eceef5; color:#555; padding:13px 20px; font-size:14px; font-weight:700; }
+  .btnbar{ display:flex; gap:9px; margin-top:16px; }
+  .small-btn{ background:#eceef5; color:#444; padding:6px 11px; font-size:12px; font-weight:700; }
+  .small-btn.danger{ background:#fdeaea; color:#b42318; }
+  .small-btn.go{ background:#e7f0ff; color:#1b4fc4; }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row2.solo{ grid-template-columns:1fr; }
+  .row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .hidden{ display:none !important; }
+
+  /* 날짜 칸 (년/월/일로 나눠서 입력) */
+  .seg{ display:flex; align-items:center; gap:6px; }
+  .seg input{ text-align:center; font-size:17px; font-weight:700; letter-spacing:1px; padding:11px 4px; }
+  .seg .sep{ color:var(--muted); font-weight:700; }
+  .preview{ font-size:12px; color:var(--ok); margin-top:5px; font-weight:700; }
+
+  table{ width:100%; border-collapse:collapse; font-size:12.5px; }
+  th{ color:var(--muted); font-weight:700; }
+  th,td{ border-bottom:1px solid var(--border); padding:7px 5px; text-align:left; white-space:pre-wrap; word-break:break-all; }
+
+  /* 한글 입력 켜기/끄기 */
+  .han-toggle{ background:#eceef5; color:#555; padding:10px 16px; border-radius:999px; font-size:13px; font-weight:700; width:100%; }
+  .han-toggle.on{ background:var(--ok); color:#fff; }
+
+  /* 저장 상태 표시 */
+  .pill{ display:inline-flex; align-items:center; gap:7px; background:#fff; border:1px solid var(--border);
+         border-radius:999px; padding:7px 13px; font-size:12px; color:var(--muted); margin-bottom:10px; }
+  .dot{ width:9px; height:9px; border-radius:50%; background:#d97706; }
+  .dot.on{ background:var(--ok); }
+
+  /* ===== 왼쪽(입력) / 오른쪽(현황판) 두 칸 배치 =====
+     왼쪽에서 입력하는 동안 오른쪽 현황판이 같이 보이도록 나눕니다.
+     position:sticky 는 "화면을 내려도 그 자리에 붙어 있게" 하는 설정입니다. */
+  .main{ display:grid; grid-template-columns:minmax(0,420px) minmax(0,1fr); gap:14px; align-items:start; }
+  .col-right{ position:sticky; top:12px; }
+
+  /* ===== 현황판 (종이 양식과 같은 모양) ===== */
+  .board{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .route{ border:1px solid #9ab; border-radius:8px; overflow:hidden; }
+  .route-head{ background:#cfe6cf; text-align:center; font-weight:700; font-size:13px; padding:6px 4px; }
+  .vrow{ display:grid; grid-template-columns:24px 50px 1fr 1fr; font-size:11.5px; border-top:1px solid #dde; }
+  .vrow > div{ padding:4px 3px; border-left:1px solid #dde; min-height:24px; word-break:break-all; }
+  .vrow > div:first-child{ border-left:none; color:var(--muted); text-align:right; }
+  .vrow .vno{ font-weight:700; }
+  .vrow.bad{ background:#fdeaea; }
+  .vrow.fixed{ background:#eaf6ec; }
+  .vrow.clickable{ cursor:pointer; }
+  .vrow.clickable:hover{ outline:2px solid var(--primary); }
+  /* 아직 저장하지 않고 지금 적고 있는 내용 : 파란 점선으로 미리 보여 줌 */
+  .vrow.typing{ outline:2px dashed var(--primary); background:#eef4ff; }
+  .typing-txt{ color:var(--primary); font-weight:700; }
+  .legend{ display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:10px; flex-wrap:wrap; }
+  .chip{ display:inline-block; width:13px; height:13px; border-radius:3px; vertical-align:-2px; margin-right:4px; border:1px solid #ccd; }
+
+  .warnbox{ background:#fff4e5; border:1.5px solid #f0b357; color:#8a4b00;
+            border-radius:11px; padding:11px 13px; font-size:13px; margin-top:12px; }
+  .editbar{ background:#fff7ed; border:1.5px solid #fdba74; color:#9a3412;
+            border-radius:11px; padding:10px 12px; font-size:12.5px; margin:10px 0 0 0; }
+
+  .modal-bg{ position:fixed; inset:0; background:rgba(20,22,36,.5); display:flex;
+             align-items:center; justify-content:center; z-index:90; padding:20px; }
+  .modal-box{ background:#fff; border-radius:16px; padding:20px; max-width:360px; width:100%; }
+  .modal-box p{ font-size:14px; line-height:1.6; margin:0 0 16px 0; white-space:pre-line; }
+  .modal-btns{ display:flex; gap:10px; }
+  .modal-btns button{ flex:1; padding:12px; }
+
+  .toast{ position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(120%);
+          background:#1f2430; color:#fff; padding:12px 18px; border-radius:11px; font-size:13.5px;
+          transition:transform .25s; z-index:100; max-width:90%; text-align:center; }
+  .toast.show{ transform:translateX(-50%) translateY(0); }
+
+  .diag{ font-size:11px; color:#a8b0c0; text-align:center; margin:14px 0 4px 0; line-height:1.5; }
+
+  /* ===== 인쇄할 때 ===== */
+  @media print{
+    body{ background:#fff; padding:0; }
+    .no-print{ display:none !important; }
+    .main{ display:block; }                   /* 인쇄할 땐 두 칸 배치를 풀고 현황판만 */
+    .col-right{ position:static; }
+    .vrow.typing{ outline:none; background:#fff; }
+    .card{ border:none; padding:0; margin:0; }
+    .board{ gap:8px; }
+    .paper{ border:none; box-shadow:none; padding:0; border-radius:0; }
+  }
+  /* 차량번호 칩 (× 를 누르면 그 차량이 명단에서 빠짐) */
+  .carchip{
+    display:inline-flex; align-items:center; gap:2px; background:#eef1f7;
+    border-radius:7px; padding:3px 4px 3px 8px; margin:0 5px 5px 0; font-size:12px; font-weight:700;
+  }
+  .carx{
+    background:transparent; color:#97a0b5; font-size:14px; line-height:1;
+    padding:0 3px; font-weight:700;
+  }
+  .carx:hover{ color:#dc2626; }
+
+  /* 오른쪽 '종이' 모양 : 인쇄했을 때와 같은 모습으로 화면에 보여 줍니다 */
+  .paper{
+    background:#fff; border:1px solid #b9bfca; border-radius:3px;
+    padding:20px 18px 26px; box-shadow:0 1px 4px rgba(0,0,0,.07);
+  }
+  .print-title{
+    display:block; text-align:center; font-size:25px; font-weight:700;
+    letter-spacing:3px; margin:0 0 4px 0;
+  }
+  .print-month{ display:block; text-align:right; font-size:13px; font-weight:700; margin:0 0 12px 0; }
+  .print-total{ text-align:right; font-size:12px; color:#555; margin-top:10px; }
+
+  @media (max-width:1000px){
+    .main{ grid-template-columns:1fr; }      /* 화면이 좁으면 위아래로 쌓음 */
+    .col-right{ position:static; }
+  }
+  @media (max-width:860px){
+    .board{ grid-template-columns:repeat(2,1fr); }
+    .row3{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-06</span></h1>
+  <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
+  <p class="sub no-print">
+    고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
+    현황판은 [인쇄] 단추로 종이 양식처럼 뽑을 수 있습니다.
+  </p>
+
+  <div class="main">
+    <div class="col-left">
+  <!-- ===================== 고장·수리 입력 ===================== -->
+  <div class="card no-print">
+    <h2><span class="icon">🛠</span>고장 등록 · 수리 입력</h2>
+
+    <button type="button" class="han-toggle" id="han_toggle" onclick="한글모드토글()">🇰🇷 한글 입력 : 꺼짐</button>
+    <div class="sub" style="margin:6px 0 0 0;">
+      키보드 한/영 전환이 자꾸 영어로 돌아갈 때 이 단추를 켜세요.
+      키보드가 <b>이미 한글</b>이면 꺼 두셔야 합니다.
+    </div>
+
+    <div id="editbar" class="editbar hidden">
+      ✏️ <b>저장된 기록을 고치는 중</b>입니다. 고친 뒤 [수정 저장]을 누르세요.
+      <button class="small-btn" style="margin-left:6px" onclick="수정취소()">수정 취소</button>
+    </div>
+
+    <div class="row2">
+      <div>
+        <label>노선 <span class="hint">필수</span></label>
+        <select id="f_route" onchange="노선바뀜()"></select>
+      </div>
+      <div>
+        <label>차량번호 <span class="hint">필수</span></label>
+        <select id="f_car" onchange="현황판그리기()"></select>
+      </div>
+    </div>
+
+    <label>고장 발생일 <span class="hint">필수</span></label>
+    <div class="seg">
+      <input type="text" id="d_yy" maxlength="2" inputmode="numeric" placeholder="26" onfocus="this.select()">
+      <span class="sep">.</span>
+      <input type="text" id="d_mm" maxlength="2" inputmode="numeric" placeholder="12" onfocus="this.select()">
+      <span class="sep">.</span>
+      <input type="text" id="d_dd" maxlength="2" inputmode="numeric" placeholder="02" onfocus="this.select()">
+    </div>
+    <div class="preview" id="d_preview"></div>
+
+    <label>고장 내역 <span class="hint">필수 · Enter로 줄바꿈</span></label>
+    <textarea id="f_fault" rows="2" lang="ko" placeholder="예: 2번 카메라 화면 안 나옴"
+      autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+
+    <div style="border-top:1px dashed var(--border); margin:16px 0 0 0; padding-top:12px;">
+      <div class="sub" style="margin:0 0 4px 0;">
+        아래 수리 칸은 <b>수리가 끝난 뒤에</b> 적으시면 됩니다. 비워 두면 '수리 전'으로 표시됩니다.
+      </div>
+    </div>
+
+    <label>수리일 <span class="hint">수리 끝났을 때만</span></label>
+    <div class="seg">
+      <input type="text" id="r_yy" maxlength="2" inputmode="numeric" placeholder="26" onfocus="this.select()">
+      <span class="sep">.</span>
+      <input type="text" id="r_mm" maxlength="2" inputmode="numeric" placeholder="12" onfocus="this.select()">
+      <span class="sep">.</span>
+      <input type="text" id="r_dd" maxlength="2" inputmode="numeric" placeholder="05" onfocus="this.select()">
+    </div>
+    <div class="preview" id="r_preview"></div>
+
+    <label>수리 내역 <span class="hint">Enter로 줄바꿈</span></label>
+    <textarea id="f_repair" rows="2" lang="ko" placeholder="예: 카메라 교체"
+      autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+
+    <label>비고 <span class="hint">Enter로 줄바꿈</span></label>
+    <textarea id="f_memo" rows="2" lang="ko" placeholder="자유롭게 적기"
+      autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+
+    <div id="warnbox" class="warnbox hidden"></div>
+
+    <div class="btnbar">
+      <button class="btn-main" id="save_btn" onclick="고장저장()">등록</button>
+      <button class="btn-reset" onclick="폼비우기(true)">입력칸 비우기</button>
+    </div>
+  </div>
+
+  <!-- ===================== 기록 목록 ===================== -->
+  <div class="card no-print">
+    <h2><span class="icon">📒</span>고장 · 수리 기록
+      <span class="hint" id="cnt_fault"></span>
+    </h2>
+    <div style="display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+      <input type="text" id="f_find" lang="ko" placeholder="차량번호나 내용으로 찾기" style="flex:1; min-width:160px;"
+        autocapitalize="off" autocorrect="off" spellcheck="false" oninput="기록그리기()">
+      <button class="small-btn go" onclick="엑셀복사()">엑셀로 복사</button>
+    </div>
+    <div id="fault_list"></div>
+  </div>
+
+  <!-- ===================== 팩 관리 ===================== -->
+  <div class="card no-print">
+    <h2><span class="icon">💾</span>저장장치(팩) 관리
+      <span class="hint" id="cnt_pack"></span>
+    </h2>
+    <p class="sub">
+      팩이 지금 어느 차에 꽂혀 있는지 관리합니다. 팩을 옮기면 아래에서 한 줄 입력하세요 —
+      현재 위치가 자동으로 바뀌고 이동 기록이 남습니다.
+    </p>
+
+    <div class="row3">
+      <div>
+        <label>팩 번호</label>
+        <input type="text" id="p_no" lang="ko" placeholder="예: P-01"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+      <div>
+        <label>옮길 차량 <span class="hint">창고로 뺄 땐 비움</span></label>
+        <select id="p_car"></select>
+      </div>
+      <div>
+        <label>사유</label>
+        <input type="text" id="p_why" lang="ko" placeholder="예: 고장 교체"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+    </div>
+    <div class="btnbar">
+      <button class="btn-main" onclick="팩이동()">팩 이동 / 등록</button>
+    </div>
+
+    <div style="margin-top:18px;">
+      <div class="sub" style="margin:0 0 6px 0;"><b>팩 현재 위치</b></div>
+      <div id="pack_list"></div>
+    </div>
+
+    <div style="margin-top:18px;">
+      <div class="sub" style="margin:0 0 6px 0;"><b>팩 이동 기록</b></div>
+      <div id="move_list"></div>
+    </div>
+  </div>
+
+  <!-- ===================== 깃허브 저장 ===================== -->
+  <div class="card no-print">
+    <h2><span class="icon">☁️</span>깃허브에 저장
+      <span class="hint" id="gh_state">설정 안 됨</span>
+    </h2>
+    <p class="sub">
+      아래 두 가지를 한 번만 넣어 두시면, 입력할 때마다 깃허브에 자동으로 저장됩니다.
+      <b>다른 컴퓨터에서도 같은 내용</b>이 보입니다.<br>
+      열쇠(토큰)는 이 컴퓨터의 브라우저에만 보관되고, 프로그램 코드에는 들어가지 않습니다.
+      <b>열쇠는 절대 대화창에 붙여넣지 마세요.</b>
+    </p>
+
+    <label>저장소 <span class="hint">계정이름/저장소이름</span></label>
+    <input type="text" id="gh_repo" placeholder="richardlyeo-commits/SB_CCTV"
+      autocapitalize="off" autocorrect="off" spellcheck="false">
+
+    <label>열쇠(토큰) <span class="hint">github.com에서 발급받아 붙여넣기</span></label>
+    <input type="password" id="gh_token" placeholder="ghp_... 또는 github_pat_..."
+      autocapitalize="off" autocorrect="off" spellcheck="false">
+
+    <div class="btnbar">
+      <button class="btn-main" onclick="깃설정저장()">저장하고 연결 시험</button>
+      <button class="btn-reset" onclick="깃불러오기(true)">깃허브에서 불러오기</button>
+    </div>
+    <div id="gh_msg" class="sub" style="margin-top:10px;"></div>
+  </div>
+
+  <!-- ===================== 차량 명단 ===================== -->
+  <div class="card no-print">
+    <h2><span class="icon">🚌</span>노선별 차량 명단
+      <span class="hint" id="cnt_car"></span>
+    </h2>
+    <p class="sub">
+      차량이 들어오거나 빠질 때, 노선이 바뀔 때 아래에서 바로 처리하세요. 변동 기록이 남습니다.
+    </p>
+
+    <!-- 차량 넣기 -->
+    <div class="row3">
+      <div>
+        <label>넣을 차량 — 노선</label>
+        <select id="add_route"></select>
+      </div>
+      <div>
+        <label>차량번호 <span class="hint">뒤 4자리</span></label>
+        <input type="text" id="add_car" inputmode="numeric" placeholder="예: 1520"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button class="btn-main" style="width:100%" onclick="차량넣기()">＋ 차량 넣기</button>
+      </div>
+    </div>
+
+    <!-- 노선 이동 -->
+    <div class="row3" style="margin-top:4px;">
+      <div>
+        <label>옮길 차량</label>
+        <select id="mv_car"></select>
+      </div>
+      <div>
+        <label>→ 옮겨 갈 노선</label>
+        <select id="mv_route"></select>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button class="btn-main" style="width:100%" onclick="차량노선이동()">→ 노선 이동</button>
+      </div>
+    </div>
+
+    <div class="sub" style="margin-top:10px;">
+      차량을 <b>뺄 때</b>는 아래 명단에서 그 번호를 누르세요. 번호 옆 ×를 누르면 빠집니다.
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+      <button class="small-btn go" onclick="처음명단넣기()">📋 표에 있던 77대 한 번에 넣기</button>
+      <button class="small-btn" onclick="명단편집토글()">✏️ 엑셀에서 붙여넣기</button>
+    </div>
+    <div id="car_edit" class="hidden" style="margin-top:12px;">
+      <div id="car_textareas"></div>
+      <div class="btnbar">
+        <button class="btn-main" onclick="명단전체적용()">명단 전체 적용</button>
+        <button class="btn-reset" onclick="명단편집토글()">닫기</button>
+      </div>
+    </div>
+    <div id="car_list" style="margin-top:12px;"></div>
+
+    <div style="margin-top:18px;">
+      <div class="sub" style="margin:0 0 6px 0;"><b>차량 변동 기록</b> <span class="hint" id="cnt_chg"></span></div>
+      <div id="chg_list"></div>
+    </div>
+  </div>
+
+    </div>
+    <div class="col-right">
+  <!-- ===================== 현황판 ===================== -->
+  <div class="card">
+    <h2 class="no-print"><span class="icon">📋</span>CCTV 현황판 <span class="hint">인쇄되는 모양 그대로</span></h2>
+    <div class="no-print" style="display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+      <select id="board_month" style="width:auto;" onchange="현황판그리기()"></select>
+      <button class="small-btn go" onclick="window.print()">🖨 인쇄</button>
+      <span class="hint" id="board_count"></span>
+    </div>
+    <!-- 아래가 실제로 인쇄되는 '종이' 부분입니다 -->
+    <div class="paper">
+      <div class="print-title">CCTV 현황</div>
+      <div class="print-month" id="print_month"></div>
+      <div class="board" id="board"></div>
+      <div class="print-total" id="print_total"></div>
+    </div>
+
+    <div class="legend no-print">
+      <span><span class="chip" style="background:#fdeaea"></span>고장(수리 전)</span>
+      <span><span class="chip" style="background:#eaf6ec"></span>수리 완료</span>
+      <span><span class="chip" style="background:#fff"></span>이상 없음</span>
+      <span>차량을 누르면 그 차의 기록을 모두 볼 수 있습니다</span>
+    </div>
+  </div>
+
+    </div>
+  </div>
+
+  <div id="diag" class="diag no-print">연결 진단 : 시작 전</div>
+
+  <div id="modal_bg" class="modal-bg hidden">
+    <div class="modal-box">
+      <p id="modal_msg"></p>
+      <div class="modal-btns">
+        <button class="btn-reset" onclick="모달닫기(false)">취소</button>
+        <button class="btn-main" onclick="모달닫기(true)">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+</div>
+
+<script>
+// ===================================================================
+// 0) 공통 도우미
+// ===================================================================
+const $ = (id) => document.getElementById(id);
+
+// 노선 목록 (종이 양식에 나오는 순서 그대로)
+const ROUTES = ['1-1','5','5-2','87','1-5','60-1','똑버스01','P9901'];
+
+// 화면에 들어온 글자를 그대로 html 에 넣으면 위험하므로 안전하게 바꿔 주는 함수
+function 안전글자(값){
+  return String(값 == null ? '' : 값)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+let 차량목록 = [];   // { id, 노선, 차량번호 }
+let 고장목록 = [];   // { id, 노선, 차량번호, 발생일, 고장내역, 수리일, 수리내역, 비고, created }
+let 팩목록   = [];   // { id, 팩번호, 현재차량, 비고 }
+let 이동목록 = [];   // { id, 팩번호, 이전차량, 새차량, 이동일, 사유, created }
+let 차량변동 = [];   // { id, 구분(입고/출고/노선이동), 차량번호, 노선, 이전노선, 날짜, created }
+
+let db = null;
+let db사용가능 = false;
+let 수정중 = null;   // { id, created } - 저장된 기록을 고치는 중일 때만 값이 들어감
+
+let 알림타이머;
+function 알림(문구){
+  const t = $('toast');
+  t.textContent = 문구;
+  t.classList.add('show');
+  clearTimeout(알림타이머);
+  알림타이머 = setTimeout(()=> t.classList.remove('show'), 2800);
+}
+
+// 확인 팝업 (브라우저 기본 confirm 창이 이 화면에서는 막혀 있어서 직접 만든 것)
+let _모달resolve = null;
+function 커스텀확인(문구){
+  return new Promise(resolve => {
+    _모달resolve = resolve;
+    $('modal_msg').textContent = 문구;
+    $('modal_bg').classList.remove('hidden');
+  });
+}
+function 모달닫기(결과){
+  $('modal_bg').classList.add('hidden');
+  if (_모달resolve){ _모달resolve(결과); _모달resolve = null; }
+}
+
+function 동기화상태표시(켜짐, 문구){
+  $('sync_dot').classList.toggle('on', !!켜짐);
+  $('sync_text').textContent = 문구;
+}
+function 진단적기(글){ const c = $('diag'); if (c) c.textContent = '연결 진단 : ' + 글; }
+
+// ===================================================================
+// 1) 저장 : 이 브라우저에 보관 + (되면) 저장소에도 보관
+// ===================================================================
+/* 이 브라우저에 한 벌 보관해 둡니다.
+   저장소 연결이 안 되더라도 새로고침·버전 변경에 내용이 사라지지 않습니다. */
+const 보관키 = 'sb_cctv_v1';
+
+function 로컬저장(){
+  try{
+    localStorage.setItem(보관키, JSON.stringify({ 차량목록, 고장목록, 팩목록, 이동목록, 차량변동 }));
+  }catch(e){}
+  if (typeof 깃저장예약 === 'function') 깃저장예약();   // 깃허브에도 올리도록 예약
+}
+function 로컬불러오기(){
+  try{
+    const 글 = localStorage.getItem(보관키);
+    if (!글) return false;
+    const 꾸러미 = JSON.parse(글);
+    차량목록 = Array.isArray(꾸러미.차량목록) ? 꾸러미.차량목록 : [];
+    고장목록 = Array.isArray(꾸러미.고장목록) ? 꾸러미.고장목록 : [];
+    팩목록   = Array.isArray(꾸러미.팩목록)   ? 꾸러미.팩목록   : [];
+    이동목록 = Array.isArray(꾸러미.이동목록) ? 꾸러미.이동목록 : [];
+    차량변동 = Array.isArray(꾸러미.차량변동) ? 꾸러미.차량변동 : [];
+    return (차량목록.length + 고장목록.length + 팩목록.length) > 0;
+  }catch(e){ return false; }
+}
+
+function 새번호(){ return 'L' + Date.now() + '-' + Math.random().toString(36).slice(2,6); }
+
+// 저장소(db) 통로가 생길 때까지 기다림 (화면이 그려진 조금 뒤에 생기기 때문)
+function 통로기다리기(최대초){
+  return new Promise(resolve => {
+    const 마감 = Date.now() + 최대초 * 1000;
+    (function 확인(){
+      if (window.claude && typeof window.claude.use === 'function') return resolve(true);
+      if (Date.now() > 마감) return resolve(false);
+      setTimeout(확인, 200);
+    })();
+  });
+}
+
+const 묶음이름 = { 차량목록:'cars', 고장목록:'faults', 팩목록:'packs', 이동목록:'packmoves', 차량변동:'carchanges' };
+const 올림완료 = {};
+
+(async function db연결(){
+  동기화상태표시(false, '저장 위치 확인 중…');
+  진단적기('1단계 - 연결 통로를 기다리는 중');
+
+  const 통로있음 = await 통로기다리기(12);
+  if (!통로있음){
+    동기화상태표시(false, '이 컴퓨터에만 저장됩니다');
+    진단적기('1단계에서 막힘 - 12초를 기다려도 연결 통로(claude.use)가 생기지 않음');
+    return;
+  }
+  진단적기('2단계 - 통로를 찾음. 저장소를 여는 중');
+
+  let 오류글 = '';
+  try{ db = await window.claude.use('db'); }
+  catch(e){ db = null; 오류글 = (e && e.message) ? e.message : String(e); }
+
+  if (!db){
+    동기화상태표시(false, '이 컴퓨터에만 저장됩니다');
+    진단적기('2단계에서 막힘 - 저장소가 열리지 않음' + (오류글 ? (' / ' + 오류글) : ' / 오류 없이 비어서 돌아옴'));
+    return;
+  }
+
+  db사용가능 = true;
+  동기화상태표시(true, '실시간으로 저장 · 다른 컴퓨터와 동기화 중');
+  진단적기('연결됨 (정상)');
+
+  구독하기('차량목록', () => { 명단그리기(); 선택칸채우기(); 현황판그리기(); });
+  구독하기('고장목록', () => { 기록그리기(); 현황판그리기(); });
+  구독하기('팩목록',   () => 팩그리기());
+  구독하기('이동목록', () => 팩그리기());
+})();
+
+function 구독하기(이름, 다시그리기){
+  const 묶음 = 묶음이름[이름];
+  try{
+    db.collection(묶음).onSnapshot((snap) => {
+      const 서버 = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+      const 지금 = (이름==='차량목록')?차량목록:(이름==='고장목록')?고장목록:(이름==='팩목록')?팩목록:이동목록;
+      // 저장소는 비었는데 이 화면에만 내용이 있으면, 지우지 말고 저장소로 올림
+      if (서버.length === 0 && 지금.length > 0 && !올림완료[이름]){
+        올림완료[이름] = true;
+        지금.forEach(항목 => {
+          const 복사본 = Object.assign({}, 항목);
+          delete 복사본.id;
+          db.collection(묶음).doc().set(복사본).catch(()=>{});
+        });
+        return;
+      }
+      if (이름==='차량목록') 차량목록 = 서버;
+      else if (이름==='고장목록') 고장목록 = 서버.sort((a,b)=>(b.created||0)-(a.created||0));
+      else if (이름==='팩목록') 팩목록 = 서버;
+      else 이동목록 = 서버.sort((a,b)=>(b.created||0)-(a.created||0));
+      로컬저장();
+      다시그리기();
+    });
+  }catch(e){ 진단적기('3단계에서 막힘 - 목록 구독 실패 / ' + ((e&&e.message)?e.message:String(e))); }
+}
+
+// 한 건 저장 / 고치기 / 지우기 (저장소가 되면 저장소에, 안 되면 이 화면 목록에)
+function 한건저장(이름, 기록){
+  if (db사용가능){
+    try{ db.collection(묶음이름[이름]).doc().set(기록).catch(()=>알림('⚠ 저장소에 저장하지 못했습니다.')); return; }catch(e){}
+  }
+  const 새것 = { id:새번호(), ...기록 };
+  if (이름==='차량목록') 차량목록.push(새것);
+  else if (이름==='고장목록') 고장목록.unshift(새것);
+  else if (이름==='팩목록') 팩목록.push(새것);
+  else if (이름==='차량변동') 차량변동.unshift(새것);
+  else 이동목록.unshift(새것);
+  로컬저장();
+}
+function 한건고치기(이름, id, 기록){
+  if (db사용가능 && !String(id).startsWith('L')){
+    try{ db.doc(묶음이름[이름] + '/' + id).set(기록).catch(()=>알림('⚠ 수정을 저장하지 못했습니다.')); return; }catch(e){}
+  }
+  const 바꾸기 = (목록) => 목록.map(x => x.id === id ? { id, ...기록 } : x);
+  if (이름==='고장목록') 고장목록 = 바꾸기(고장목록);
+  else if (이름==='팩목록') 팩목록 = 바꾸기(팩목록);
+  로컬저장();
+}
+function 한건지우기(이름, id){
+  if (db사용가능 && !String(id).startsWith('L')){
+    try{ db.doc(묶음이름[이름] + '/' + id).delete().catch(()=>{}); return; }catch(e){}
+  }
+  const 빼기 = (목록) => 목록.filter(x => x.id !== id);
+  if (이름==='차량목록') 차량목록 = 빼기(차량목록);
+  else if (이름==='고장목록') 고장목록 = 빼기(고장목록);
+  else if (이름==='팩목록') 팩목록 = 빼기(팩목록);
+  else if (이름==='차량변동') 차량변동 = 빼기(차량변동);
+  else 이동목록 = 빼기(이동목록);
+  로컬저장();
+}
+
+// ===================================================================
+// 2) 날짜 칸 (26 / 12 / 02 처럼 두 자리씩)
+// ===================================================================
+function 날짜칸준비(앞글자, 미리보기칸){
+  const 칸들 = [앞글자+'_yy', 앞글자+'_mm', 앞글자+'_dd'];
+  칸들.forEach((id, i) => {
+    const 칸 = $(id);
+    칸.addEventListener('input', () => {
+      칸.value = 칸.value.replace(/[^0-9]/g,'');
+      if (칸.value.length === 2 && i < 2){ $(칸들[i+1]).focus(); $(칸들[i+1]).select(); }
+      날짜미리보기(앞글자, 미리보기칸);
+    });
+    칸.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && 칸.value === '' && i > 0){ $(칸들[i-1]).focus(); }
+    });
+  });
+}
+function 날짜값(앞글자){
+  const yy = $(앞글자+'_yy').value, mm = $(앞글자+'_mm').value, dd = $(앞글자+'_dd').value;
+  if (!yy && !mm && !dd) return { 비었음:true, 정상:false, 값:'' };
+  if (yy.length!==2 || mm.length!==2 || dd.length!==2) return { 비었음:false, 정상:false, 값:'' };
+  const m = +mm, d = +dd;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return { 비었음:false, 정상:false, 값:'' };
+  return { 비었음:false, 정상:true, 값:'20' + yy + '-' + mm + '-' + dd };
+}
+function 날짜미리보기(앞글자, 미리보기칸){
+  const r = 날짜값(앞글자);
+  $(미리보기칸).textContent = r.정상 ? ('→ ' + r.값) : '';
+}
+function 날짜채우기(앞글자, iso, 미리보기칸){
+  if (!iso || iso.length < 10){ ['_yy','_mm','_dd'].forEach(s => $(앞글자+s).value = ''); $(미리보기칸).textContent=''; return; }
+  $(앞글자+'_yy').value = iso.slice(2,4);
+  $(앞글자+'_mm').value = iso.slice(5,7);
+  $(앞글자+'_dd').value = iso.slice(8,10);
+  날짜미리보기(앞글자, 미리보기칸);
+}
+
+// ===================================================================
+// 3) 한글 강제 입력 (영문으로 쳐도 한글로 바뀌게)
+// ===================================================================
+/* 웹페이지는 윈도우나 휴대폰의 한/영 상태를 바꿀 권한이 없습니다.
+   그래서 이 화면이 직접 한글을 조립합니다.
+   [한글 입력 : 켜짐]으로 두면 dkssud 를 쳐도 '안녕'이 들어갑니다. */
+const 자판 = {
+  q:'ㅂ', w:'ㅈ', e:'ㄷ', r:'ㄱ', t:'ㅅ', y:'ㅛ', u:'ㅕ', i:'ㅑ', o:'ㅐ', p:'ㅔ',
+  a:'ㅁ', s:'ㄴ', d:'ㅇ', f:'ㄹ', g:'ㅎ', h:'ㅗ', j:'ㅓ', k:'ㅏ', l:'ㅣ',
+  z:'ㅋ', x:'ㅌ', c:'ㅊ', v:'ㅍ', b:'ㅠ', n:'ㅜ', m:'ㅡ',
+  Q:'ㅃ', W:'ㅉ', E:'ㄸ', R:'ㄲ', T:'ㅆ', O:'ㅒ', P:'ㅖ',
+  A:'ㅁ', S:'ㄴ', D:'ㅇ', F:'ㄹ', G:'ㅎ', H:'ㅗ', J:'ㅓ', K:'ㅏ', L:'ㅣ',
+  Z:'ㅋ', X:'ㅌ', C:'ㅊ', V:'ㅍ', B:'ㅠ', N:'ㅜ', M:'ㅡ', Y:'ㅛ', U:'ㅕ', I:'ㅑ'
+};
+const 초성표 = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const 중성표 = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+const 종성표 = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const 겹모음 = { 'ㅗㅏ':'ㅘ','ㅗㅐ':'ㅙ','ㅗㅣ':'ㅚ','ㅜㅓ':'ㅝ','ㅜㅔ':'ㅞ','ㅜㅣ':'ㅟ','ㅡㅣ':'ㅢ' };
+const 겹받침 = { 'ㄱㅅ':'ㄳ','ㄴㅈ':'ㄵ','ㄴㅎ':'ㄶ','ㄹㄱ':'ㄺ','ㄹㅁ':'ㄻ','ㄹㅂ':'ㄼ','ㄹㅅ':'ㄽ','ㄹㅌ':'ㄾ','ㄹㅍ':'ㄿ','ㄹㅎ':'ㅀ','ㅂㅅ':'ㅄ' };
+const 받침나누기 = {};
+Object.keys(겹받침).forEach(두개 => { 받침나누기[겹받침[두개]] = [두개[0], 두개[1]]; });
+
+let 한글모드 = false;
+let 조립중 = null;
+
+/* 쌍자음(ㄲㄸㅃㅆㅉ)은 Shift 를 누를 때만 나와야 합니다.
+   Caps Lock 이 켜졌거나 휴대폰이 첫 글자를 자동으로 대문자로 만들면
+   Shift 없이 대문자가 들어오므로, 그 경우는 소문자로 되돌립니다. */
+let 쉬프트눌림 = false;
+document.addEventListener('keydown', (e) => { 쉬프트눌림 = !!e.shiftKey; }, true);
+document.addEventListener('keyup',   (e) => { if (e.key === 'Shift') 쉬프트눌림 = false; }, true);
+function 글쇠정리(글자들){ return 쉬프트눌림 ? 글자들 : 글자들.toLowerCase(); }
+
+function 모음인가(낱){ return 중성표.indexOf(낱) >= 0; }
+function 글자만들기(){
+  if (!조립중) return '';
+  const { 초, 중, 종 } = 조립중;
+  if (초 && 중){
+    const i초 = 초성표.indexOf(초), i중 = 중성표.indexOf(중), i종 = 종성표.indexOf(종 || '');
+    if (i초 >= 0 && i중 >= 0 && i종 >= 0) return String.fromCharCode(0xAC00 + (i초*21 + i중)*28 + i종);
+  }
+  return (초||'') + (중||'') + (종||'');
+}
+function 낱자넣기(낱){
+  let 확정 = '';
+  if (!조립중) 조립중 = { 초:'', 중:'', 종:'' };
+  const c = 조립중;
+  if (모음인가(낱)){
+    if (c.초 && !c.중){ c.중 = 낱; }
+    else if (c.초 && c.중 && !c.종){
+      const 합 = 겹모음[c.중 + 낱];
+      if (합) c.중 = 합;
+      else { 확정 = 글자만들기(); 조립중 = { 초:'', 중:낱, 종:'' }; }
+    }
+    else if (c.초 && c.중 && c.종){
+      let 넘길 = c.종, 남을 = '';
+      if (받침나누기[c.종]){ 남을 = 받침나누기[c.종][0]; 넘길 = 받침나누기[c.종][1]; }
+      c.종 = 남을;
+      확정 = 글자만들기();
+      조립중 = { 초:넘길, 중:낱, 종:'' };
+    }
+    else { 확정 = 글자만들기(); 조립중 = { 초:'', 중:낱, 종:'' }; }
+  } else {
+    if (!c.초 && !c.중){ c.초 = 낱; }
+    else if (c.초 && !c.중){ 확정 = 글자만들기(); 조립중 = { 초:낱, 중:'', 종:'' }; }
+    else if (c.초 && c.중 && !c.종){
+      if (종성표.indexOf(낱) > 0) c.종 = 낱;
+      else { 확정 = 글자만들기(); 조립중 = { 초:낱, 중:'', 종:'' }; }
+    }
+    else {
+      const 합 = 겹받침[c.종 + 낱];
+      if (합) c.종 = 합;
+      else { 확정 = 글자만들기(); 조립중 = { 초:낱, 중:'', 종:'' }; }
+    }
+  }
+  return 확정;
+}
+function 로마자를한글로(글){
+  조립중 = null;
+  let 결과 = '';
+  for (const 글쇠 of 글){
+    const 낱 = 자판[글쇠];
+    if (!낱){ 결과 += 글자만들기(); 조립중 = null; 결과 += 글쇠; continue; }
+    결과 += 낱자넣기(낱);
+  }
+  결과 += 글자만들기();
+  조립중 = null;
+  return 결과;
+}
+
+const 변환상태 = {};
+function 상태가져오기(칸){
+  if (!변환상태[칸.id]) 변환상태[칸.id] = { 접두사:'', 로마:'', 한글:'' };
+  return 변환상태[칸.id];
+}
+function 상태초기화(칸){
+  const s = 상태가져오기(칸);
+  s.접두사 = 칸.value; s.로마 = ''; s.한글 = '';
+}
+function 한글입력처리(e){
+  const 칸 = e.target;
+  const s = 상태가져오기(칸);
+  if (!한글모드){ 상태초기화(칸); return; }
+  const 값 = 칸.value;
+  if (칸.selectionStart !== 값.length){ 상태초기화(칸); return; }
+
+  const 기대 = s.접두사 + s.한글;
+  let 접두사, 로마;
+  if (값.length > 기대.length && 값.startsWith(기대) && /^[A-Za-z]+$/.test(값.slice(기대.length))){
+    접두사 = s.접두사;
+    로마   = s.로마 + 글쇠정리(값.slice(기대.length));
+  } else {
+    // 기억과 칸 내용이 어긋나면, 맨 끝 영문 덩어리만 찾아 바꿔 줌 (스스로 바로잡기)
+    const 꼬리 = (값.match(/[A-Za-z]+$/) || [''])[0];
+    if (!꼬리){ 상태초기화(칸); return; }
+    접두사 = 값.slice(0, 값.length - 꼬리.length);
+    로마   = 글쇠정리(꼬리);
+  }
+  s.접두사 = 접두사; s.로마 = 로마; s.한글 = 로마자를한글로(로마);
+  const 새값 = s.접두사 + s.한글;
+  if (새값 !== 값){
+    칸.value = 새값;
+    try{ 칸.setSelectionRange(새값.length, 새값.length); }catch(err){}
+    if (칸.id === 'f_find') 기록그리기();
+    if (칸.id === 'f_fault' || 칸.id === 'f_repair') 현황판그리기();
+  }
+}
+function 한글모드토글(조용히){
+  한글모드 = !한글모드;
+  조립중 = null;
+  const 단추 = $('han_toggle');
+  단추.textContent = 한글모드 ? '🇰🇷 한글 입력 : 켜짐' : '🇰🇷 한글 입력 : 꺼짐';
+  단추.classList.toggle('on', 한글모드);
+  try{ localStorage.setItem('한글모드', 한글모드 ? '1' : '0'); }catch(e){}
+  if (조용히 === true) return;
+  알림(한글모드 ? '한글 입력을 켰습니다. 키보드가 영어여도 한글로 들어갑니다.'
+               : '한글 입력을 껐습니다. 키보드의 한/영 키로 입력하세요.');
+}
+
+// ===================================================================
+// 4) 고장 등록 / 수정
+// ===================================================================
+function 비었나(값){ return !값 || String(값).trim() === ''; }
+
+function 노선바뀜(){
+  // 노선을 바꾸면 차량 목록을 다시 채우고, 오른쪽 현황판도 다시 그립니다
+  const 노선 = $('f_route').value;
+  const 칸 = $('f_car');
+  const 차들 = 차량목록.filter(x => x.노선 === 노선)
+                      .sort((a,b) => String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
+  칸.innerHTML = '<option value="">-- 선택 --</option>' +
+    차들.map(x => `<option>${안전글자(x.차량번호)}</option>`).join('');
+  현황판그리기();
+}
+
+function 선택칸채우기(){
+  const 노선칸 = $('f_route');
+  const 지금 = 노선칸.value;
+  노선칸.innerHTML = '<option value="">-- 선택 --</option>' +
+    ROUTES.map(r => `<option>${안전글자(r)}</option>`).join('');
+  노선칸.value = 지금 || '';
+  노선바뀜();
+
+  // 차량 넣기 - 노선 선택칸
+  const 넣을노선 = $('add_route');
+  if (넣을노선){
+    const 전 = 넣을노선.value;
+    넣을노선.innerHTML = '<option value="">-- 선택 --</option>' +
+      ROUTES.map(r => `<option>${안전글자(r)}</option>`).join('');
+    넣을노선.value = 전 || '';
+  }
+  // 노선 이동 - 옮길 차량 / 옮겨 갈 노선 선택칸
+  const 옮길차 = $('mv_car');
+  if (옮길차){
+    const 전 = 옮길차.value;
+    const 전체차 = 차량목록.slice().sort((a,b)=>String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
+    옮길차.innerHTML = '<option value="">-- 선택 --</option>' +
+      전체차.map(x => `<option value="${안전글자(x.차량번호)}">${안전글자(x.차량번호)} (현재 ${안전글자(x.노선)}번)</option>`).join('');
+    옮길차.value = 전 || '';
+  }
+  const 갈노선 = $('mv_route');
+  if (갈노선){
+    const 전 = 갈노선.value;
+    갈노선.innerHTML = '<option value="">-- 선택 --</option>' +
+      ROUTES.map(r => `<option>${안전글자(r)}</option>`).join('');
+    갈노선.value = 전 || '';
+  }
+
+  // 팩 이동용 차량 선택칸 (전체 차량)
+  const 팩칸 = $('p_car');
+  const 지금2 = 팩칸.value;
+  const 전체 = 차량목록.slice().sort((a,b)=>String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
+  팩칸.innerHTML = '<option value="">-- 창고(차량 없음) --</option>' +
+    전체.map(x => `<option>${안전글자(x.차량번호)}</option>`).join('');
+  팩칸.value = 지금2 || '';
+}
+
+function 고장저장(){
+  const 노선 = $('f_route').value;
+  const 차량 = $('f_car').value;
+  const 고장내역 = $('f_fault').value.trim();
+  const 수리내역 = $('f_repair').value.trim();
+  const 비고 = $('f_memo').value.trim();
+  const 발생 = 날짜값('d');
+  const 수리 = 날짜값('r');
+
+  let 빠짐 = [];
+  if (비었나(노선)) 빠짐.push('노선');
+  if (비었나(차량)) 빠짐.push('차량번호');
+  if (발생.비었음) 빠짐.push('고장 발생일');
+  else if (!발생.정상) 빠짐.push('고장 발생일(년·월·일 두 자리씩)');
+  if (비었나(고장내역)) 빠짐.push('고장 내역');
+  if (!수리.비었음 && !수리.정상) 빠짐.push('수리일(년·월·일 두 자리씩)');
+  if (수리.정상 && 발생.정상 && 수리.값 < 발생.값) 빠짐.push('수리일이 고장 발생일보다 빠름');
+
+  if (빠짐.length){
+    $('warnbox').innerHTML = '다음을 확인해 주세요 : <b>' + 안전글자(빠짐.join(', ')) + '</b>';
+    $('warnbox').classList.remove('hidden');
+    return;
+  }
+  $('warnbox').classList.add('hidden');
+
+  const 기록 = {
+    노선, 차량번호:차량, 발생일:발생.값, 고장내역,
+    수리일: 수리.정상 ? 수리.값 : '',
+    수리내역, 비고,
+    created: 수정중 ? 수정중.created : Date.now()
+  };
+
+  if (수정중){ 한건고치기('고장목록', 수정중.id, 기록); 알림('수정했습니다.'); }
+  else { 한건저장('고장목록', 기록); 알림(기록.수리일 ? '등록했습니다. (수리 완료)' : '등록했습니다. (수리 전)'); }
+
+  수정중 = null;
+  폼비우기(false);
+  기록그리기(); 현황판그리기();
+}
+
+function 한줄수정(id){
+  const 기록 = 고장목록.find(x => x.id === id);
+  if (!기록){ 알림('그 기록을 찾지 못했습니다.'); return; }
+  $('f_route').value = 기록.노선 || '';
+  노선바뀜();
+  $('f_car').value = 기록.차량번호 || '';
+  날짜채우기('d', 기록.발생일, 'd_preview');
+  날짜채우기('r', 기록.수리일, 'r_preview');
+  $('f_fault').value  = 기록.고장내역 || '';
+  $('f_repair').value = 기록.수리내역 || '';
+  $('f_memo').value   = 기록.비고 || '';
+
+  수정중 = { id, created: 기록.created || Date.now() };
+  $('editbar').classList.remove('hidden');
+  $('save_btn').textContent = '수정 저장';
+  $('warnbox').classList.add('hidden');
+  $('save_btn').scrollIntoView({ behavior:'smooth', block:'center' });
+  알림('기록을 입력칸에 불러왔습니다. 고친 뒤 [수정 저장]을 누르세요.');
+}
+
+function 수정취소(){ 수정중 = null; 폼비우기(false); 알림('수정을 취소했습니다.'); }
+
+async function 한줄삭제(id){
+  const 할까 = await 커스텀확인('이 기록을 지울까요?\n지우면 되돌릴 수 없습니다.');
+  if (!할까) return;
+  한건지우기('고장목록', id);
+  기록그리기(); 현황판그리기();
+  알림('지웠습니다.');
+}
+
+function 폼비우기(알려줄지){
+  수정중 = null;
+  $('editbar').classList.add('hidden');
+  $('save_btn').textContent = '등록';
+  ['f_fault','f_repair','f_memo'].forEach(id => $(id).value = '');
+  ['r_yy','r_mm','r_dd'].forEach(id => $(id).value = '');
+  $('r_preview').textContent = '';
+  $('warnbox').classList.add('hidden');
+  if (알려줄지) 알림('입력칸을 비웠습니다.');
+}
+
+// ===================================================================
+// 5) 기록 목록 그리기
+// ===================================================================
+function 기록그리기(){
+  로컬저장();
+  const 찾기 = ($('f_find').value || '').trim();
+  let 보일것 = 고장목록.slice().sort((a,b)=>(b.created||0)-(a.created||0));
+  if (찾기){
+    보일것 = 보일것.filter(x =>
+      [x.차량번호,x.노선,x.고장내역,x.수리내역,x.비고].join(' ').indexOf(찾기) >= 0);
+  }
+  $('cnt_fault').textContent = 고장목록.length + '건' + (찾기 ? (' 중 ' + 보일것.length + '건') : '');
+
+  if (보일것.length === 0){
+    $('fault_list').innerHTML = '<p class="sub">' + (찾기 ? '찾는 내용이 없습니다.' : '아직 등록된 기록이 없습니다.') + '</p>';
+    return;
+  }
+  let html = '<table><tr><th>발생일</th><th>노선</th><th>차량</th><th>고장 내역</th><th>수리일</th><th>수리 내역</th><th></th></tr>';
+  보일것.forEach(x => {
+    const 끝남 = !!x.수리일;
+    html += `<tr style="background:${끝남?'#f6fbf7':'#fff8f8'}">
+      <td>${안전글자(x.발생일)}</td>
+      <td>${안전글자(x.노선)}</td>
+      <td style="font-weight:700">${안전글자(x.차량번호)}</td>
+      <td>${안전글자(x.고장내역)}</td>
+      <td>${끝남 ? 안전글자(x.수리일) : '<b style="color:#dc2626">수리 전</b>'}</td>
+      <td>${안전글자(x.수리내역)}</td>
+      <td style="white-space:nowrap">
+        <button class="small-btn" onclick="한줄수정('${x.id}')">수정</button>
+        <button class="small-btn danger" onclick="한줄삭제('${x.id}')">삭제</button>
+      </td></tr>`;
+  });
+  $('fault_list').innerHTML = html + '</table>';
+}
+
+// 엑셀로 붙여넣기 좋게 복사
+function 엑셀복사(){
+  if (고장목록.length === 0){ 알림('복사할 내용이 없습니다.'); return; }
+  const 머리 = ['발생일','노선','차량번호','고장내역','수리일','수리내역','비고'];
+  const 다듬기 = (값) => {
+    const 글 = String(값 == null ? '' : 값);
+    return /[\n\r\t"]/.test(글) ? '"' + 글.replace(/"/g,'""') + '"' : 글;
+  };
+  const 줄들 = 고장목록.map(x =>
+    [x.발생일,x.노선,x.차량번호,x.고장내역,x.수리일,x.수리내역,x.비고].map(다듬기).join('\t'));
+  const 글자 = [머리.join('\t')].concat(줄들).join('\n');
+  navigator.clipboard.writeText(글자)
+    .then(()=> 알림(고장목록.length + '건이 복사되었습니다. 엑셀 A1칸에서 Ctrl+V 하세요.'))
+    .catch(()=>{
+      const 임시 = document.createElement('textarea');
+      임시.value = 글자; document.body.appendChild(임시); 임시.select();
+      document.execCommand('copy'); document.body.removeChild(임시);
+      알림('복사되었습니다. 엑셀에 붙여넣으세요.');
+    });
+}
+
+// ===================================================================
+// 6) 현황판 (종이 양식과 같은 모양)
+// ===================================================================
+function 달목록만들기(){
+  const 칸 = $('board_month');
+  const 지금값 = 칸.value;
+  const 오늘 = new Date();
+  const 달들 = new Set();
+  달들.add(오늘.getFullYear() + '-' + String(오늘.getMonth()+1).padStart(2,'0'));
+  고장목록.forEach(x => { if (x.발생일) 달들.add(String(x.발생일).slice(0,7)); });
+  const 정렬 = Array.from(달들).sort().reverse();
+  칸.innerHTML = 정렬.map(m => {
+    const [y,mm] = m.split('-');
+    return `<option value="${m}">${y}년 ${Number(mm)}월</option>`;
+  }).join('');
+  칸.value = (지금값 && 정렬.indexOf(지금값) >= 0) ? 지금값 : 정렬[0];
+}
+
+function 현황판그리기(){
+  로컬저장();
+  달목록만들기();
+  const 달 = $('board_month').value;
+  const [y,mm] = (달 || '').split('-');
+  $('print_month').textContent = y + '년  ' + Number(mm) + '월';
+
+  /* 지금 왼쪽 입력칸에 적고 있는 내용 (아직 저장 안 한 것).
+     이걸 오른쪽 현황판에 파란 점선으로 미리 보여 줘서,
+     "적는 즉시 양식에 어떻게 들어가는지"를 바로 확인할 수 있게 합니다. */
+  const 지금적는중 = {
+    차량: $('f_car') ? $('f_car').value : '',
+    발생일: 날짜값('d').정상 ? 날짜값('d').값 : '',
+    고장: $('f_fault') ? $('f_fault').value.trim() : '',
+    수리: $('f_repair') ? $('f_repair').value.trim() : '',
+    수리일: 날짜값('r').정상 ? 날짜값('r').값 : ''
+  };
+  const 미리보기있나 = !!지금적는중.차량 &&
+                       (!!지금적는중.고장 || !!지금적는중.수리) &&
+                       String(지금적는중.발생일).slice(0,7) === 달;
+
+  // 이 달에 해당하는 고장 기록만 골라, 차량번호별로 모읍니다
+  // (고치는 중인 기록은 빼고 모읍니다 - 아래에서 '적는 중'으로 대신 보여주기 때문)
+  const 그달 = 고장목록.filter(x =>
+    String(x.발생일||'').slice(0,7) === 달 && !(수정중 && x.id === 수정중.id));
+  const 차별 = {};
+  그달.forEach(x => {
+    if (!차별[x.차량번호]) 차별[x.차량번호] = { 고장:[], 수리:[], 미완:0 };
+    if (x.고장내역) 차별[x.차량번호].고장.push(x.고장내역);
+    if (x.수리내역) 차별[x.차량번호].수리.push(x.수리내역);
+    if (!x.수리일) 차별[x.차량번호].미완++;
+  });
+
+  if (차량목록.length === 0){
+    $('board').innerHTML = '<p class="sub">아직 차량 명단이 없습니다. 맨 아래 [차량 명단 넣기]에서 먼저 넣어 주세요.</p>';
+    $('board_count').textContent = '';
+    return;
+  }
+
+  let html = '';
+  ROUTES.forEach(노선 => {
+    const 차들 = 차량목록.filter(x => x.노선 === 노선)
+      .sort((a,b) => String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
+    if (차들.length === 0) return;
+    html += `<div class="route"><div class="route-head">${안전글자(노선)}번</div>`;
+    차들.forEach((차, i) => {
+      const 정보 = 차별[차.차량번호];
+      const 이차에적는중 = 미리보기있나 && 지금적는중.차량 === 차.차량번호;
+
+      // 이미 저장된 내용
+      let 고장글 = 정보 ? 안전글자(정보.고장.join(' / ')) : '';
+      let 수리글 = 정보 ? 안전글자(정보.수리.join(' / ')) : '';
+
+      // 지금 적고 있는 내용을 파란 글씨로 덧붙임
+      if (이차에적는중){
+        if (지금적는중.고장)
+          고장글 += (고장글 ? ' / ' : '') + '<span class="typing-txt">' + 안전글자(지금적는중.고장) + '</span>';
+        if (지금적는중.수리)
+          수리글 += (수리글 ? ' / ' : '') + '<span class="typing-txt">' + 안전글자(지금적는중.수리) + '</span>';
+      }
+
+      let 반 = 정보 ? (정보.미완 > 0 ? ' bad' : ' fixed') : '';
+      if (이차에적는중) 반 = ' typing';
+
+      html += `<div class="vrow clickable${반}" onclick="차량보기('${안전글자(차.차량번호)}')">
+        <div>${i+1}</div>
+        <div class="vno">${안전글자(차.차량번호)}</div>
+        <div>${고장글}</div>
+        <div>${수리글}</div>
+      </div>`;
+    });
+    html += '</div>';
+  });
+  $('board').innerHTML = html;
+
+  const 총대수 = 차량목록.length;
+  if ($('print_total')) $('print_total').textContent = 총대수;
+
+  const 미완수 = 그달.filter(x => !x.수리일).length;
+  $('board_count').textContent =
+    '전체 ' + 차량목록.length + '대 · 이 달 고장 ' + 그달.length + '건' +
+    (미완수 ? (' (수리 전 ' + 미완수 + '건)') : '');
+}
+
+function 차량보기(차량번호){
+  const 것들 = 고장목록.filter(x => x.차량번호 === 차량번호)
+    .sort((a,b)=>String(b.발생일||'').localeCompare(String(a.발생일||'')));
+  if (것들.length === 0){ 알림(차량번호 + '번 : 등록된 고장 기록이 없습니다.'); return; }
+  $('f_find').value = 차량번호;
+  기록그리기();
+  $('fault_list').scrollIntoView({ behavior:'smooth', block:'center' });
+  알림(차량번호 + '번 기록 ' + 것들.length + '건을 아래 목록에 보여드립니다.');
+}
+
+// ===================================================================
+// 7) 팩(저장장치) 관리
+// ===================================================================
+function 팩이동(){
+  const 팩번호 = $('p_no').value.trim();
+  const 새차량 = $('p_car').value;
+  const 사유 = $('p_why').value.trim();
+  if (비었나(팩번호)){ 알림('팩 번호를 적어 주세요.'); return; }
+
+  const 오늘 = new Date();
+  const 오늘글 = 오늘.getFullYear() + '-' + String(오늘.getMonth()+1).padStart(2,'0') + '-' + String(오늘.getDate()).padStart(2,'0');
+
+  const 기존 = 팩목록.find(p => p.팩번호 === 팩번호);
+  const 이전차량 = 기존 ? (기존.현재차량 || '') : '';
+
+  if (기존) 한건고치기('팩목록', 기존.id, { 팩번호, 현재차량:새차량, 비고:기존.비고 || '' });
+  else 한건저장('팩목록', { 팩번호, 현재차량:새차량, 비고:'' });
+
+  한건저장('이동목록', { 팩번호, 이전차량, 새차량, 이동일:오늘글, 사유, created:Date.now() });
+
+  $('p_no').value = ''; $('p_why').value = ''; $('p_car').value = '';
+  팩그리기();
+  알림(기존 ? (팩번호 + ' 팩을 옮겼습니다.') : (팩번호 + ' 팩을 새로 등록했습니다.'));
+}
+
+async function 팩삭제(id){
+  const 할까 = await 커스텀확인('이 팩을 목록에서 지울까요?\n이동 기록은 그대로 남습니다.');
+  if (!할까) return;
+  한건지우기('팩목록', id);
+  팩그리기();
+  알림('지웠습니다.');
+}
+
+function 팩그리기(){
+  로컬저장();
+  $('cnt_pack').textContent = 팩목록.length + '개';
+
+  if (팩목록.length === 0){
+    $('pack_list').innerHTML = '<p class="sub">아직 등록된 팩이 없습니다. 위에서 팩 번호를 적고 [팩 이동 / 등록]을 누르면 등록됩니다.</p>';
+  } else {
+    let html = '<table><tr><th>팩 번호</th><th>현재 위치</th><th></th></tr>';
+    팩목록.slice().sort((a,b)=>String(a.팩번호).localeCompare(String(b.팩번호),'ko')).forEach(p => {
+      const 위치 = p.현재차량 ? (안전글자(p.현재차량) + '번 차량') : '<span style="color:#8089a0">창고</span>';
+      html += `<tr><td style="font-weight:700">${안전글자(p.팩번호)}</td><td>${위치}</td>
+        <td style="text-align:right"><button class="small-btn danger" onclick="팩삭제('${p.id}')">삭제</button></td></tr>`;
+    });
+    $('pack_list').innerHTML = html + '</table>';
+  }
+
+  if (이동목록.length === 0){
+    $('move_list').innerHTML = '<p class="sub">아직 이동 기록이 없습니다.</p>';
+  } else {
+    let html = '<table><tr><th>이동일</th><th>팩</th><th>어디서</th><th>어디로</th><th>사유</th></tr>';
+    이동목록.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).forEach(m => {
+      html += `<tr><td>${안전글자(m.이동일)}</td><td style="font-weight:700">${안전글자(m.팩번호)}</td>
+        <td>${m.이전차량 ? 안전글자(m.이전차량)+'번' : '창고'}</td>
+        <td>${m.새차량 ? 안전글자(m.새차량)+'번' : '창고'}</td>
+        <td>${안전글자(m.사유)}</td></tr>`;
+    });
+    $('move_list').innerHTML = html + '</table>';
+  }
+}
+
+// ===================================================================
+// 8) 차량 명단
+// ===================================================================
+function 명단편집토글(){
+  const 칸 = $('car_edit');
+  const 열림 = !칸.classList.contains('hidden');
+  if (열림){ 칸.classList.add('hidden'); return; }
+
+  let html = '';
+  ROUTES.forEach(노선 => {
+    const 번호들 = 차량목록.filter(x => x.노선 === 노선)
+      .sort((a,b)=>String(a.차량번호).localeCompare(String(b.차량번호),'ko'))
+      .map(x => x.차량번호);
+    html += `<div style="margin-bottom:10px;">
+      <label>${안전글자(노선)}번 <span class="hint">${번호들.length}대</span></label>
+      <textarea id="ta_${안전글자(노선)}" rows="4" placeholder="한 줄에 한 대씩">${안전글자(번호들.join('\n'))}</textarea>
+    </div>`;
+  });
+  $('car_textareas').innerHTML =
+    '<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;">' + html + '</div>';
+  칸.classList.remove('hidden');
+}
+
+async function 명단전체적용(){
+  const 새명단 = [];
+  ROUTES.forEach(노선 => {
+    const 칸 = $('ta_' + 노선);
+    if (!칸) return;
+    칸.value.split('\n').map(s => s.trim()).filter(s => s !== '')
+      .forEach(차량번호 => 새명단.push({ 노선, 차량번호 }));
+  });
+
+  const 할까 = await 커스텀확인('지금 명단 ' + 차량목록.length + '대를 지우고,\n새로 입력한 ' + 새명단.length + '대로 바꿀까요?');
+  if (!할까) return;
+
+  if (db사용가능){
+    try{
+      await Promise.all(차량목록.map(x => db.doc('cars/' + x.id).delete()));
+      await Promise.all(새명단.map(x => db.collection('cars').doc().set(x)));
+    }catch(e){ 알림('명단 저장에 실패했습니다. 새로고침 후 다시 시도해 주세요.'); return; }
+  } else {
+    차량목록 = 새명단.map(x => ({ id:새번호(), ...x }));
+    로컬저장();
+  }
+  변동남기기('일괄등록', 새명단.length + '대', '', '');
+  명단편집토글();
+  명단그리기(); 선택칸채우기(); 현황판그리기();
+  알림('차량 ' + 새명단.length + '대를 저장했습니다.');
+}
+
+/* ===== 처음에 한 번 쓰는 차량 명단 =====
+   종이 양식(2026년 12월 CCTV 현황)에서 읽은 77대입니다.
+   [표에 있던 77대 넣기] 단추를 누르면 한 번에 등록됩니다. */
+const 처음명단 = {
+  '1-1'   : ['1029','1223','1226','1300','1301','1325','1326','1343','1344','1456','1466','1467','1497','1499','1907','1912'],
+  '5'     : ['1027','1033','1052','1064','1066','1068','1069','1302','1307','1309','1310','1313','1315','1316','1444','1445','1478','1481','1484','1487','1903'],
+  '5-2'   : ['1030','1065','1067','1095','1106','1194','1200','1201','1327','1329','1337','1437','1441','1472','1489','1491'],
+  '87'    : ['1305','1328','1332','1333','1610','1783','1784','1788','1792','1905','1906'],
+  '1-5'   : ['1151','1465','1512','1513'],
+  '60-1'  : ['1774','1775','1781'],
+  '똑버스01': ['6341','6340'],
+  'P9901' : ['1191','1244*','1250*','1251*']
+};
+
+async function 처음명단넣기(){
+  let 갯수 = 0;
+  Object.keys(처음명단).forEach(노선 => 갯수 += 처음명단[노선].length);
+  const 할까 = await 커스텀확인(
+    '종이 양식에서 읽은 ' + 갯수 + '대를 명단에 넣을까요?' +
+    (차량목록.length ? ('\n\n지금 있는 ' + 차량목록.length + '대는 지워지고 새로 들어갑니다.') : '')
+  );
+  if (!할까) return;
+
+  const 새명단 = [];
+  Object.keys(처음명단).forEach(노선 => {
+    처음명단[노선].forEach(번호 => 새명단.push({ 노선, 차량번호: 번호 }));
+  });
+
+  if (db사용가능){
+    try{
+      await Promise.all(차량목록.map(x => db.doc('cars/' + x.id).delete()));
+      await Promise.all(새명단.map(x => db.collection('cars').doc().set(x)));
+    }catch(e){ 알림('명단 저장에 실패했습니다.'); return; }
+  } else {
+    차량목록 = 새명단.map(x => ({ id:새번호(), ...x }));
+    로컬저장();
+  }
+  변동남기기('일괄등록', 새명단.length + '대', '', '');
+  선택칸채우기(); 명단그리기(); 현황판그리기();
+  알림(새명단.length + '대를 넣었습니다. 번호가 틀린 것이 있으면 ×로 빼고 다시 넣으세요.');
+}
+
+/* ===== 차량 넣고 빼기 =====
+   차량이 들어오면 명단에 더하고, 빠지면 명단에서 뺍니다.
+   무슨 일이 있었는지는 '차량 변동 기록'에 날짜와 함께 남습니다. */
+function 오늘글자(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function 변동남기기(구분, 차량번호, 노선, 이전노선){
+  한건저장('차량변동', { 구분, 차량번호, 노선: 노선 || '', 이전노선: 이전노선 || '',
+                       날짜: 오늘글자(), created: Date.now() });
+}
+
+function 차량넣기(){
+  const 노선 = $('add_route').value;
+  const 번호 = $('add_car').value.trim();
+  if (!노선){ 알림('노선을 골라 주세요.'); return; }
+  if (!번호){ 알림('차량번호를 적어 주세요.'); return; }
+  if (차량목록.some(x => String(x.차량번호) === 번호)){
+    알림(번호 + '번은 이미 명단에 있습니다.');
+    return;
+  }
+  한건저장('차량목록', { 노선, 차량번호: 번호 });
+  변동남기기('입고', 번호, 노선, '');
+  $('add_car').value = '';
+  선택칸채우기(); 명단그리기(); 현황판그리기();
+  알림(번호 + '번을 ' + 노선 + '번 노선에 넣었습니다.');
+}
+
+async function 차량빼기(번호){
+  const 차 = 차량목록.find(x => String(x.차량번호) === String(번호));
+  if (!차) return;
+  const 고장수 = 고장목록.filter(x => String(x.차량번호) === String(번호)).length;
+  const 할까 = await 커스텀확인(
+    번호 + '번 차량을 명단에서 뺄까요?\n' +
+    (고장수 ? ('이 차의 고장 기록 ' + 고장수 + '건은 지워지지 않고 그대로 남습니다.') : '')
+  );
+  if (!할까) return;
+  한건지우기('차량목록', 차.id);
+  변동남기기('출고', 번호, 차.노선, '');
+  선택칸채우기(); 명단그리기(); 현황판그리기();
+  알림(번호 + '번을 명단에서 뺐습니다.');
+}
+
+function 차량노선이동(){
+  const 번호 = $('mv_car').value;
+  const 새노선 = $('mv_route').value;
+  if (!번호){ 알림('옮길 차량을 골라 주세요.'); return; }
+  if (!새노선){ 알림('옮겨 갈 노선을 골라 주세요.'); return; }
+  const 차 = 차량목록.find(x => String(x.차량번호) === String(번호));
+  if (!차) return;
+  if (차.노선 === 새노선){ 알림('이미 ' + 새노선 + '번 노선입니다.'); return; }
+  const 이전 = 차.노선;
+  한건고치기('차량목록', 차.id, { 노선: 새노선, 차량번호: 차.차량번호 });
+  변동남기기('노선이동', 번호, 새노선, 이전);
+  선택칸채우기(); 명단그리기(); 현황판그리기();
+  알림(번호 + '번 : ' + 이전 + '번 → ' + 새노선 + '번으로 옮겼습니다.');
+}
+
+function 변동그리기(){
+  $('cnt_chg').textContent = 차량변동.length ? (차량변동.length + '건') : '';
+  if (차량변동.length === 0){
+    $('chg_list').innerHTML = '<p class="sub">아직 변동 기록이 없습니다.</p>';
+    return;
+  }
+  let html = '<table><tr><th>날짜</th><th>구분</th><th>차량</th><th>내용</th></tr>';
+  차량변동.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).forEach(c => {
+    const 내용 = (c.구분 === '노선이동')
+      ? (안전글자(c.이전노선) + '번 → ' + 안전글자(c.노선) + '번')
+      : (안전글자(c.노선) + '번 노선');
+    const 색 = c.구분 === '출고' ? '#b42318' : (c.구분 === '입고' ? '#15803d' : '#1b4fc4');
+    html += `<tr><td>${안전글자(c.날짜)}</td>
+      <td style="color:${색};font-weight:700">${안전글자(c.구분)}</td>
+      <td style="font-weight:700">${안전글자(c.차량번호)}</td>
+      <td>${내용}</td></tr>`;
+  });
+  $('chg_list').innerHTML = html + '</table>';
+}
+
+function 명단그리기(){
+  로컬저장();
+  $('cnt_car').textContent = 차량목록.length + '대';
+  if (차량목록.length === 0){
+    $('car_list').innerHTML = '<p class="sub">아직 차량 명단이 없습니다.</p>';
+    return;
+  }
+  let html = '<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;">';
+  ROUTES.forEach(노선 => {
+    const 차들 = 차량목록.filter(x => x.노선 === 노선)
+      .sort((a,b)=>String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
+    if (차들.length === 0) return;
+    // 번호마다 작은 × 단추를 붙여, 누르면 그 차량을 명단에서 뺍니다
+    const 칩들 = 차들.map(x => {
+      const 번호 = 안전글자(x.차량번호);
+      return `<span class="carchip">${번호}<button class="carx" title="${번호}번 빼기"
+                onclick="차량빼기('${번호}')">×</button></span>`;
+    }).join('');
+    html += `<div style="border:1px solid var(--border); border-radius:9px; padding:9px;">
+      <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">${안전글자(노선)}번
+        <span class="hint">${차들.length}대</span></div>
+      <div>${칩들}</div></div>`;
+  });
+  $('car_list').innerHTML = html + '</div>';
+  변동그리기();
+}
+
+// ===================================================================
+// 8-2) 깃허브에 저장하기
+// ===================================================================
+/* 어떻게 동작하나 :
+     - 입력한 내용 전부를 하나의 파일(data/cctv-data.json)로 만들어
+       깃허브 저장소에 올립니다.
+     - 다른 컴퓨터에서 이 화면을 열면 그 파일을 내려받아 똑같이 보여줍니다.
+     - 깃허브에 글을 쓰려면 '열쇠(토큰)'가 필요한데, 그 열쇠를 코드에 적어 두면
+       주소를 아는 사람 누구나 꺼내 쓸 수 있어 위험합니다.
+       그래서 열쇠는 이 컴퓨터의 브라우저에만 보관합니다. */
+
+const 깃보관키 = 'sb_cctv_github';
+const 깃파일 = 'data/cctv-data.json';
+let 깃설정 = { 저장소:'', 토큰:'', sha:'' };
+
+function 깃설정읽기(){
+  try{
+    const 글 = localStorage.getItem(깃보관키);
+    if (글) 깃설정 = Object.assign({ 저장소:'', 토큰:'', sha:'' }, JSON.parse(글));
+  }catch(e){}
+  if ($('gh_repo'))  $('gh_repo').value  = 깃설정.저장소 || '';
+  if ($('gh_token')) $('gh_token').value = 깃설정.토큰 ? '●●●●●●●●●●' : '';
+  깃상태표시();
+}
+function 깃설정쓰기(){ try{ localStorage.setItem(깃보관키, JSON.stringify(깃설정)); }catch(e){} }
+
+function 깃상태표시(글){
+  const 칸 = $('gh_state');
+  if (칸) 칸.textContent = (깃설정.토큰 && 깃설정.저장소) ? '연결됨' : '설정 안 됨';
+  if (글 && $('gh_msg')) $('gh_msg').innerHTML = 글;
+}
+
+/* 한글이 섞인 글자를 깃허브가 요구하는 형식(base64)으로 바꾸고 되돌리는 함수.
+   한글은 글자 하나가 여러 조각으로 되어 있어서 그냥 바꾸면 깨집니다.
+   그래서 TextEncoder 로 조각을 만든 뒤에 바꿉니다. */
+function 글자를base64로(글){
+  const 조각 = new TextEncoder().encode(글);
+  let 줄 = '';
+  조각.forEach(b => 줄 += String.fromCharCode(b));
+  return btoa(줄);
+}
+function base64를글자로(b64){
+  const 줄 = atob(String(b64).replace(/\s/g,''));
+  const 조각 = new Uint8Array(줄.length);
+  for (let i=0; i<줄.length; i++) 조각[i] = 줄.charCodeAt(i);
+  return new TextDecoder().decode(조각);
+}
+
+function 깃주소(){ return 'https://api.github.com/repos/' + 깃설정.저장소 + '/contents/' + 깃파일; }
+function 깃머리(){
+  return { 'Authorization':'Bearer ' + 깃설정.토큰,
+           'Accept':'application/vnd.github+json',
+           'X-GitHub-Api-Version':'2022-11-28' };
+}
+
+// [저장하고 연결 시험] 단추
+async function 깃설정저장(){
+  const 저장소 = $('gh_repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/$/,'');
+  const 토큰칸 = $('gh_token').value.trim();
+  if (!저장소.includes('/')){
+    깃상태표시('저장소는 <b>계정이름/저장소이름</b> 형태로 적어 주세요. 예) richardlyeo-commits/SB_CCTV');
+    return;
+  }
+  깃설정.저장소 = 저장소;
+  if (토큰칸 && !/^●+$/.test(토큰칸)) 깃설정.토큰 = 토큰칸;   // 가려진 상태면 그대로 둠
+  if (!깃설정.토큰){ 깃상태표시('열쇠(토큰)를 넣어 주세요.'); return; }
+  깃설정쓰기();
+  $('gh_token').value = '●●●●●●●●●●';
+  깃상태표시('연결을 확인하는 중…');
+  await 깃불러오기(true);
+}
+
+// 깃허브에서 내려받기
+async function 깃불러오기(알려줄지){
+  if (!깃설정.저장소 || !깃설정.토큰){ if (알려줄지) 깃상태표시('먼저 저장소와 열쇠를 넣어 주세요.'); return false; }
+  try{
+    const 답 = await fetch(깃주소() + '?t=' + Date.now(), { headers: 깃머리() });
+    if (답.status === 404){
+      깃설정.sha = '';
+      깃설정쓰기();
+      깃상태표시('✅ 연결됐습니다. 저장소에 아직 자료 파일이 없어서, 처음 입력하실 때 새로 만들어집니다.');
+      return true;
+    }
+    if (답.status === 401 || 답.status === 403){
+      깃상태표시('❌ 열쇠가 맞지 않거나 권한이 없습니다. 토큰에 이 저장소의 <b>Contents : 읽기·쓰기</b> 권한이 있는지 확인해 주세요.');
+      return false;
+    }
+    if (!답.ok){ 깃상태표시('❌ 깃허브 응답 오류 (' + 답.status + '). 저장소 이름을 확인해 주세요.'); return false; }
+
+    const 꾸러미 = await 답.json();
+    깃설정.sha = 꾸러미.sha || '';
+    깃설정쓰기();
+
+    const 자료 = JSON.parse(base64를글자로(꾸러미.content));
+    차량목록 = Array.isArray(자료.차량목록) ? 자료.차량목록 : [];
+    고장목록 = Array.isArray(자료.고장목록) ? 자료.고장목록 : [];
+    팩목록   = Array.isArray(자료.팩목록)   ? 자료.팩목록   : [];
+    이동목록 = Array.isArray(자료.이동목록) ? 자료.이동목록 : [];
+    차량변동 = Array.isArray(자료.차량변동) ? 자료.차량변동 : [];
+    마지막불러온때 = Date.now();
+    로컬저장();
+    선택칸채우기(); 명단그리기(); 기록그리기(); 팩그리기(); 현황판그리기();
+    깃상태표시('✅ 깃허브에서 불러왔습니다. (차량 ' + 차량목록.length + '대 · 고장 ' + 고장목록.length + '건)');
+    if (알려줄지) 알림('깃허브에서 불러왔습니다.');
+    return true;
+  }catch(e){
+    깃상태표시('❌ 깃허브에 연결하지 못했습니다. 인터넷 상태를 확인해 주세요.');
+    return false;
+  }
+}
+
+// 깃허브에 올리기 (내용이 바뀔 때 자동으로 실행됨)
+let 깃저장중 = false;
+async function 깃저장(다시해봄){
+  if (!깃설정.저장소 || !깃설정.토큰) return;
+  if (깃저장중) return;
+  깃저장중 = true;
+  try{
+    const 내용 = JSON.stringify({
+      차량목록, 고장목록, 팩목록, 이동목록, 차량변동, 저장시각: new Date().toISOString()
+    }, null, 2);
+
+    const 몸통 = {
+      message: 'CCTV 자료 저장 ' + new Date().toLocaleString('ko-KR'),
+      content: 글자를base64로(내용)
+    };
+    if (깃설정.sha) 몸통.sha = 깃설정.sha;   // 이미 있는 파일을 고칠 땐 현재 상태를 알려 줘야 함
+
+    const 답 = await fetch(깃주소(), { method:'PUT', headers: 깃머리(), body: JSON.stringify(몸통) });
+
+    if (답.status === 409 || 답.status === 422){
+      /* 다른 컴퓨터에서 먼저 저장해 파일이 바뀐 경우.
+         그냥 덮어쓰면 저쪽에서 적은 내용이 사라지므로,
+         저쪽 내용을 내려받아 이쪽 내용과 '합친 뒤' 올립니다. */
+      깃저장중 = false;
+      if (다시해봄){ 깃상태표시('⚠ 저장이 계속 어긋납니다. [깃허브에서 불러오기]를 한 번 눌러 주세요.'); return; }
+      const 답2 = await fetch(깃주소() + '?t=' + Date.now(), { headers: 깃머리() });
+      if (답2.ok){
+        const j = await 답2.json();
+        깃설정.sha = j.sha || '';
+        깃설정쓰기();
+        try{ 저쪽것합치기(JSON.parse(base64를글자로(j.content))); }catch(e){}
+      }
+      return 깃저장(true);
+    }
+    if (!답.ok){ 깃상태표시('❌ 깃허브 저장 실패 (' + 답.status + ')'); return; }
+
+    const 결과 = await 답.json();
+    깃설정.sha = (결과.content && 결과.content.sha) ? 결과.content.sha : 깃설정.sha;
+    깃설정쓰기();
+    깃상태표시('✅ 깃허브에 저장됨 · ' + new Date().toLocaleTimeString('ko-KR'));
+  }catch(e){
+    깃상태표시('❌ 깃허브에 저장하지 못했습니다. 인터넷 상태를 확인해 주세요.');
+  }finally{
+    깃저장중 = false;
+  }
+}
+
+/* 다른 컴퓨터에서 적은 내용을 이쪽 내용과 합칩니다.
+   같은 기록(번호가 같은 것)은 이쪽 것을 쓰고,
+   저쪽에만 있는 기록은 가져옵니다. 이렇게 하면 어느 쪽 내용도 사라지지 않습니다. */
+function 목록합치기(이쪽, 저쪽){
+  const 합 = 이쪽.slice();
+  const 있는번호 = new Set(이쪽.map(x => String(x.id)));
+  (저쪽 || []).forEach(x => { if (!있는번호.has(String(x.id))) 합.push(x); });
+  return 합;
+}
+function 저쪽것합치기(저쪽자료){
+  if (!저쪽자료) return;
+  차량목록 = 목록합치기(차량목록, 저쪽자료.차량목록);
+  고장목록 = 목록합치기(고장목록, 저쪽자료.고장목록).sort((a,b)=>(b.created||0)-(a.created||0));
+  팩목록   = 목록합치기(팩목록,   저쪽자료.팩목록);
+  이동목록 = 목록합치기(이동목록, 저쪽자료.이동목록).sort((a,b)=>(b.created||0)-(a.created||0));
+  차량변동 = 목록합치기(차량변동, 저쪽자료.차량변동).sort((a,b)=>(b.created||0)-(a.created||0));
+  선택칸채우기(); 명단그리기(); 기록그리기(); 팩그리기(); 현황판그리기();
+}
+
+/* 두 대에서 같이 쓸 때를 위한 자동 새로고침.
+   다른 창을 보다가 이 화면으로 돌아오면, 깃허브에서 최신 내용을 다시 받아옵니다.
+   그래야 "어제 켜 둔 컴퓨터"가 옛 내용으로 덮어쓰는 일이 없습니다. */
+let 마지막불러온때 = 0;
+async function 필요하면새로고침(){
+  if (!깃설정.저장소 || !깃설정.토큰) return;
+  if (Date.now() - 마지막불러온때 < 15000) return;   // 15초 안에 받았으면 건너뜀
+  마지막불러온때 = Date.now();
+  await 깃불러오기(false);
+}
+window.addEventListener('focus', 필요하면새로고침);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) 필요하면새로고침(); });
+setInterval(() => { if (!document.hidden) 필요하면새로고침(); }, 60000);   // 1분마다
+
+/* 내용이 바뀔 때마다 바로 올리면 너무 자주 올라가므로,
+   마지막 입력에서 2.5초 쉬었을 때 한 번만 올립니다. */
+let 깃타이머;
+function 깃저장예약(){
+  if (!깃설정.저장소 || !깃설정.토큰) return;
+  clearTimeout(깃타이머);
+  깃타이머 = setTimeout(() => 깃저장(false), 2500);
+}
+
+// ===================================================================
+// 9) 화면 처음 열 때
+// ===================================================================
+날짜칸준비('d','d_preview');
+날짜칸준비('r','r_preview');
+
+/* 입력하는 즉시 오른쪽 현황판에 보이게 하기
+   아래 칸들을 칠 때마다 현황판을 다시 그립니다.
+   (아직 저장하지 않은 내용은 파란 점선으로 표시됩니다) */
+['f_fault','f_repair','d_yy','d_mm','d_dd','r_yy','r_mm','r_dd'].forEach(id => {
+  const 칸 = $(id);
+  if (칸) 칸.addEventListener('input', () => 현황판그리기());
+});
+
+// 한글 입력 처리 붙이기 (글자 칸에만, 숫자 칸에는 붙이지 않음)
+['f_fault','f_repair','f_memo','f_find','p_no','p_why'].forEach(id => {
+  const 칸 = $(id);
+  if (!칸) return;
+  칸.addEventListener('input', 한글입력처리);
+  칸.addEventListener('focus', () => 상태초기화(칸));
+  칸.addEventListener('blur',  () => 상태초기화(칸));
+});
+
+// 지난번에 켜 두셨으면 이번에도 켜진 채로 시작 (기본값은 켜짐)
+(function 한글모드복원(){
+  let 저장값 = null;
+  try{ 저장값 = localStorage.getItem('한글모드'); }catch(e){}
+  if (저장값 !== '0') 한글모드토글(true);
+})();
+
+// 오늘 날짜를 고장 발생일에 미리 넣어 둠
+(function 오늘채우기(){
+  const 오늘 = new Date();
+  $('d_yy').value = String(오늘.getFullYear()).slice(2);
+  $('d_mm').value = String(오늘.getMonth()+1).padStart(2,'0');
+  $('d_dd').value = String(오늘.getDate()).padStart(2,'0');
+  날짜미리보기('d','d_preview');
+})();
+
+// 이 브라우저에 보관해 둔 내용이 있으면 먼저 불러옴
+if (로컬불러오기()) 알림('이 컴퓨터에 보관돼 있던 내용을 불러왔습니다.');
+
+선택칸채우기();
+명단그리기();
+변동그리기();
+기록그리기();
+팩그리기();
+현황판그리기();
+
+// 깃허브 설정이 있으면 최신 내용을 내려받아 맞춥니다
+깃설정읽기();
+if (깃설정.저장소 && 깃설정.토큰) 깃불러오기(false);
+</script>
+</body>
+</html>
