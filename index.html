@@ -2,9 +2,9 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261202-08
+  버전 : v20261202-09
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
-   예) v20261202-08 = 2026년 12월 2일에 여덟 번째로 고친 버전)
+   예) v20261202-09 = 2026년 12월 2일에 아홉 번째로 고친 버전)
 
   무엇을 하는 프로그램인가 :
     1) 노선별 차량 명단을 한 번 넣어 둡니다
@@ -127,7 +127,9 @@
   /* ===== 인쇄할 때 =====
      종이 한 장(A4 가로)에 77대가 다 들어가도록, 인쇄할 때만 글자·칸을 작게 줄입니다.
      화면에서 보는 모습은 그대로 두고, 인쇄 버튼을 누르거나 '인쇄 미리보기'를 열 때만 적용됩니다. */
-  @page{ size:A4 landscape; margin:7mm; }
+  /* 가로로 고정하지 않고 여백만 지정 : 그래야 인쇄 설정에서 '세로 방향'도 고를 수 있습니다.
+     (세로로 뽑으면 77대가 한 장에 다 안 들어가서 2장으로 나뉠 수 있습니다) */
+  @page{ margin:7mm; }
   @media print{
     body{ background:#fff; padding:0; }
     .no-print{ display:none !important; }
@@ -138,7 +140,8 @@
     .paper{ border:none; box-shadow:none; padding:0; border-radius:0; }
 
     /* 노선 칸을 촘촘히 : 한 줄에 4칸, 칸끼리 간격도 좁게 */
-    .board{ gap:5px; grid-template-columns:repeat(4,1fr); }
+    /* 가로로 인쇄할 땐 4칸, 세로로 인쇄할 땐 자동으로 2칸 정도로 줄어들게 */
+    .board{ gap:5px; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); }
     /* 한 노선 칸이 페이지 중간에서 잘리지 않도록 */
     .route{ break-inside:avoid; page-break-inside:avoid; }
     .route-head{ font-size:9.5px; padding:2px 2px; }
@@ -186,7 +189,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-08</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-09</span></h1>
   <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
