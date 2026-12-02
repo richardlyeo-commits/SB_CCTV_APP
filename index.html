@@ -2,9 +2,9 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261202-09
+  버전 : v20261202-10
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
-   예) v20261202-09 = 2026년 12월 2일에 아홉 번째로 고친 버전)
+   예) v20261202-10 = 2026년 12월 2일에 열 번째로 고친 버전)
 
   무엇을 하는 프로그램인가 :
     1) 노선별 차량 명단을 한 번 넣어 둡니다
@@ -102,6 +102,11 @@
   /* 아직 저장하지 않고 지금 적고 있는 내용 : 파란 점선으로 미리 보여 줌 */
   .vrow.typing{ outline:2px dashed var(--primary); background:#eef4ff; }
   .typing-txt{ color:var(--primary); font-weight:700; }
+
+  /* 이상 없는(=이 달에 기록 없는) 차들 : 한 대마다 칸을 안 쓰고, 번호만 작게 모아 보여줘서 공간을 아낌 */
+  .okrow{ display:flex; flex-wrap:wrap; gap:1px 7px; padding:4px 6px; border-top:1px solid #dde; }
+  .okchip{ font-size:11px; color:#4a5568; cursor:pointer; }
+  .okchip:hover{ text-decoration:underline; color:var(--primary); }
   .legend{ display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:10px; flex-wrap:wrap; }
   .chip{ display:inline-block; width:13px; height:13px; border-radius:3px; vertical-align:-2px; margin-right:4px; border:1px solid #ccd; }
 
@@ -152,6 +157,8 @@
     .print-month{ font-size:10px; margin-bottom:6px; }
     .print-total{ font-size:9px; margin-top:4px; }
     .legend{ font-size:8px; gap:8px; margin-top:6px; }
+    .okrow{ padding:2px 4px; gap:1px 5px; }
+    .okchip{ font-size:7.5px; }
   }
   /* 차량번호 칩 (× 를 누르면 그 차량이 명단에서 빠짐) */
   .carchip{
@@ -189,7 +196,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-09</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-10</span></h1>
   <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -1097,13 +1104,25 @@ function 현황판그리기(){
     return;
   }
 
+  /* 종이에 다 들어가도록 : 이 달에 기록이 있는 차만 자세히(4칸) 보여주고,
+     이상 없는 차(기록이 없는 차)는 번호만 작게 한 줄로 모아서 공간을 아낍니다. */
   let html = '';
   ROUTES.forEach(노선 => {
     const 차들 = 차량목록.filter(x => x.노선 === 노선)
       .sort((a,b) => String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
     if (차들.length === 0) return;
+
+    const 상세차량 = [];   // 이 달에 기록이 있거나, 지금 막 입력 중인 차
+    const 정상차량 = [];   // 이 달에 기록이 없는(= 이상 없는) 차
+    차들.forEach(차 => {
+      const 정보 = 차별[차.차량번호];
+      const 이차에적는중 = 미리보기있나 && 지금적는중.차량 === 차.차량번호;
+      if (정보 || 이차에적는중) 상세차량.push(차); else 정상차량.push(차);
+    });
+
     html += `<div class="route"><div class="route-head">${안전글자(노선)}번</div>`;
-    차들.forEach((차, i) => {
+
+    상세차량.forEach((차, i) => {
       const 정보 = 차별[차.차량번호];
       const 이차에적는중 = 미리보기있나 && 지금적는중.차량 === 차.차량번호;
 
@@ -1129,6 +1148,14 @@ function 현황판그리기(){
         <div>${수리글}</div>
       </div>`;
     });
+
+    // 이상 없는 차들은 번호만 작게 모아서 한 줄(또는 몇 줄)로 표시 (칸을 거의 안 차지함)
+    if (정상차량.length){
+      html += `<div class="okrow">` + 정상차량.map(차 =>
+        `<span class="okchip" onclick="차량보기('${안전글자(차.차량번호)}')">${안전글자(차.차량번호)}</span>`
+      ).join('') + `</div>`;
+    }
+
     html += '</div>';
   });
   $('board').innerHTML = html;
