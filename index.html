@@ -2,9 +2,9 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261202-06
+  버전 : v20261202-07
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
-   예) v20261202-06 = 2026년 12월 2일에 여섯 번째로 고친 버전)
+   예) v20261202-07 = 2026년 12월 2일에 일곱 번째로 고친 버전)
 
   무엇을 하는 프로그램인가 :
     1) 노선별 차량 명단을 한 번 넣어 둡니다
@@ -124,7 +124,10 @@
 
   .diag{ font-size:11px; color:#a8b0c0; text-align:center; margin:14px 0 4px 0; line-height:1.5; }
 
-  /* ===== 인쇄할 때 ===== */
+  /* ===== 인쇄할 때 =====
+     종이 한 장(A4 가로)에 77대가 다 들어가도록, 인쇄할 때만 글자·칸을 작게 줄입니다.
+     화면에서 보는 모습은 그대로 두고, 인쇄 버튼을 누르거나 '인쇄 미리보기'를 열 때만 적용됩니다. */
+  @page{ size:A4 landscape; margin:7mm; }
   @media print{
     body{ background:#fff; padding:0; }
     .no-print{ display:none !important; }
@@ -132,8 +135,20 @@
     .col-right{ position:static; }
     .vrow.typing{ outline:none; background:#fff; }
     .card{ border:none; padding:0; margin:0; }
-    .board{ gap:8px; }
     .paper{ border:none; box-shadow:none; padding:0; border-radius:0; }
+
+    /* 노선 칸을 촘촘히 : 한 줄에 4칸, 칸끼리 간격도 좁게 */
+    .board{ gap:5px; grid-template-columns:repeat(4,1fr); }
+    /* 한 노선 칸이 페이지 중간에서 잘리지 않도록 */
+    .route{ break-inside:avoid; page-break-inside:avoid; }
+    .route-head{ font-size:9.5px; padding:2px 2px; }
+    /* 차량 한 줄 : 글자 작게, 위아래 여백 줄이기 */
+    .vrow{ font-size:8px; grid-template-columns:14px 36px 1fr 1fr; }
+    .vrow > div{ padding:1px 2px; min-height:12px; }
+    .print-title{ font-size:17px; letter-spacing:2px; margin-bottom:2px; }
+    .print-month{ font-size:10px; margin-bottom:6px; }
+    .print-total{ font-size:9px; margin-top:4px; }
+    .legend{ font-size:8px; gap:8px; margin-top:6px; }
   }
   /* 차량번호 칩 (× 를 누르면 그 차량이 명단에서 빠짐) */
   .carchip{
@@ -171,7 +186,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-06</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-07</span></h1>
   <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -282,8 +297,10 @@
           autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
       <div>
-        <label>옮길 차량 <span class="hint">창고로 뺄 땐 비움</span></label>
-        <select id="p_car"></select>
+        <label>옮길 차량 <span class="hint">차량번호 또는 부서명(교통안전부 등) · 창고로 뺄 땐 비움</span></label>
+        <input type="text" id="p_car" list="p_car_list" lang="ko" placeholder="예: 1029 또는 교통안전부"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+        <datalist id="p_car_list"></datalist>
       </div>
       <div>
         <label>사유</label>
@@ -464,6 +481,14 @@ let 팩목록   = [];   // { id, 팩번호, 현재차량, 비고 }
 let 이동목록 = [];   // { id, 팩번호, 이전차량, 새차량, 이동일, 사유, created }
 let 차량변동 = [];   // { id, 구분(입고/출고/노선이동), 차량번호, 노선, 이전노선, 날짜, created }
 
+/* 팩이 차량이 아니라 다른 부서(교통안전부·전산부·운행본부 등)로 나가는 경우가 있어서,
+   그런 부서 이름을 한 번 적으면 기억해 뒀다가 다음에 쉽게 고를 수 있게 합니다. */
+const 기본부서 = ['교통안전부', '전산부', '운행본부'];
+let 부서목록 = 기본부서.slice();   // 문자열만 담는 목록 (예: ['교통안전부','전산부',...])
+function 부서합치기(이쪽, 저쪽){
+  return Array.from(new Set([...(이쪽||[]), ...(저쪽||[])].map(s => String(s).trim()).filter(s => s)));
+}
+
 let db = null;
 let db사용가능 = false;
 let 수정중 = null;   // { id, created } - 저장된 기록을 고치는 중일 때만 값이 들어감
@@ -506,7 +531,7 @@ const 보관키 = 'sb_cctv_v1';
 
 function 로컬저장(){
   try{
-    localStorage.setItem(보관키, JSON.stringify({ 차량목록, 고장목록, 팩목록, 이동목록, 차량변동 }));
+    localStorage.setItem(보관키, JSON.stringify({ 차량목록, 고장목록, 팩목록, 이동목록, 차량변동, 부서목록 }));
   }catch(e){}
   if (typeof 깃저장예약 === 'function') 깃저장예약();   // 깃허브에도 올리도록 예약
 }
@@ -520,6 +545,7 @@ function 로컬불러오기(){
     팩목록   = Array.isArray(꾸러미.팩목록)   ? 꾸러미.팩목록   : [];
     이동목록 = Array.isArray(꾸러미.이동목록) ? 꾸러미.이동목록 : [];
     차량변동 = Array.isArray(꾸러미.차량변동) ? 꾸러미.차량변동 : [];
+    부서목록 = 부서합치기(기본부서, Array.isArray(꾸러미.부서목록) ? 꾸러미.부서목록 : []);
     return (차량목록.length + 고장목록.length + 팩목록.length) > 0;
   }catch(e){ return false; }
 }
@@ -859,13 +885,19 @@ function 선택칸채우기(){
     갈노선.value = 전 || '';
   }
 
-  // 팩 이동용 차량 선택칸 (전체 차량)
+  // 팩 이동용 입력칸 : 차량번호 + 부서명을 한꺼번에 '추천 목록(datalist)'으로 보여줌
+  // (예전엔 select였지만, 부서명도 직접 적을 수 있도록 text+datalist로 바꿨습니다)
   const 팩칸 = $('p_car');
-  const 지금2 = 팩칸.value;
-  const 전체 = 차량목록.slice().sort((a,b)=>String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
-  팩칸.innerHTML = '<option value="">-- 창고(차량 없음) --</option>' +
-    전체.map(x => `<option>${안전글자(x.차량번호)}</option>`).join('');
-  팩칸.value = 지금2 || '';
+  const 팩목록칸 = $('p_car_list');
+  if (팩칸 && 팩목록칸){
+    const 지금2 = 팩칸.value;
+    const 전체 = 차량목록.slice().sort((a,b)=>String(a.차량번호).localeCompare(String(b.차량번호),'ko'));
+    const 부서들 = 부서목록.slice().sort((a,b)=>String(a).localeCompare(String(b),'ko'));
+    팩목록칸.innerHTML =
+      전체.map(x => `<option value="${안전글자(x.차량번호)}">`).join('') +
+      부서들.map(d => `<option value="${안전글자(d)}">`).join('');
+    팩칸.value = 지금2 || '';
+  }
 }
 
 function 고장저장(){
@@ -1122,9 +1154,16 @@ function 차량보기(차량번호){
 // ===================================================================
 function 팩이동(){
   const 팩번호 = $('p_no').value.trim();
-  const 새차량 = $('p_car').value;
+  const 새차량 = $('p_car').value.trim();
   const 사유 = $('p_why').value.trim();
   if (비었나(팩번호)){ 알림('팩 번호를 적어 주세요.'); return; }
+
+  // 적은 값이 실제 차량번호가 아니면(= 교통안전부처럼 부서 이름이면),
+  // 다음에 또 쉽게 고를 수 있도록 '부서 목록'에 기억해 둡니다.
+  if (새차량 && !차량목록.some(x => String(x.차량번호) === 새차량) && !부서목록.includes(새차량)){
+    부서목록.push(새차량);
+    로컬저장();   // db(저장소)를 쓰는 중이어도 부서 목록만은 꼭 이 브라우저/깃허브에 남도록
+  }
 
   const 오늘 = new Date();
   const 오늘글 = 오늘.getFullYear() + '-' + String(오늘.getMonth()+1).padStart(2,'0') + '-' + String(오늘.getDate()).padStart(2,'0');
@@ -1138,6 +1177,7 @@ function 팩이동(){
   한건저장('이동목록', { 팩번호, 이전차량, 새차량, 이동일:오늘글, 사유, created:Date.now() });
 
   $('p_no').value = ''; $('p_why').value = ''; $('p_car').value = '';
+  선택칸채우기();   // 새로 적은 부서명이 다음부터 추천 목록에 뜨도록
   팩그리기();
   알림(기존 ? (팩번호 + ' 팩을 옮겼습니다.') : (팩번호 + ' 팩을 새로 등록했습니다.'));
 }
@@ -1150,6 +1190,14 @@ async function 팩삭제(id){
   알림('지웠습니다.');
 }
 
+// 팩이 있는 곳을 글자로 : 실제 차량번호면 'OOO번 차량', 부서 이름이면 그 이름 그대로,
+// 아무것도 없으면 '창고'로 보여줍니다.
+function 팩위치글자(값){
+  if (!값) return '창고';
+  if (차량목록.some(x => String(x.차량번호) === String(값))) return 안전글자(값) + '번 차량';
+  return '🏢 ' + 안전글자(값);
+}
+
 function 팩그리기(){
   로컬저장();
   $('cnt_pack').textContent = 팩목록.length + '개';
@@ -1159,7 +1207,7 @@ function 팩그리기(){
   } else {
     let html = '<table><tr><th>팩 번호</th><th>현재 위치</th><th></th></tr>';
     팩목록.slice().sort((a,b)=>String(a.팩번호).localeCompare(String(b.팩번호),'ko')).forEach(p => {
-      const 위치 = p.현재차량 ? (안전글자(p.현재차량) + '번 차량') : '<span style="color:#8089a0">창고</span>';
+      const 위치 = p.현재차량 ? 팩위치글자(p.현재차량) : '<span style="color:#8089a0">창고</span>';
       html += `<tr><td style="font-weight:700">${안전글자(p.팩번호)}</td><td>${위치}</td>
         <td style="text-align:right"><button class="small-btn danger" onclick="팩삭제('${p.id}')">삭제</button></td></tr>`;
     });
@@ -1172,8 +1220,8 @@ function 팩그리기(){
     let html = '<table><tr><th>이동일</th><th>팩</th><th>어디서</th><th>어디로</th><th>사유</th></tr>';
     이동목록.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).forEach(m => {
       html += `<tr><td>${안전글자(m.이동일)}</td><td style="font-weight:700">${안전글자(m.팩번호)}</td>
-        <td>${m.이전차량 ? 안전글자(m.이전차량)+'번' : '창고'}</td>
-        <td>${m.새차량 ? 안전글자(m.새차량)+'번' : '창고'}</td>
+        <td>${팩위치글자(m.이전차량)}</td>
+        <td>${팩위치글자(m.새차량)}</td>
         <td>${안전글자(m.사유)}</td></tr>`;
     });
     $('move_list').innerHTML = html + '</table>';
@@ -1476,6 +1524,7 @@ async function 깃불러오기(알려줄지){
     팩목록   = Array.isArray(자료.팩목록)   ? 자료.팩목록   : [];
     이동목록 = Array.isArray(자료.이동목록) ? 자료.이동목록 : [];
     차량변동 = Array.isArray(자료.차량변동) ? 자료.차량변동 : [];
+    부서목록 = 부서합치기(기본부서, Array.isArray(자료.부서목록) ? 자료.부서목록 : []);
     마지막불러온때 = Date.now();
     로컬저장();
     선택칸채우기(); 명단그리기(); 기록그리기(); 팩그리기(); 현황판그리기();
@@ -1496,7 +1545,7 @@ async function 깃저장(다시해봄){
   깃저장중 = true;
   try{
     const 내용 = JSON.stringify({
-      차량목록, 고장목록, 팩목록, 이동목록, 차량변동, 저장시각: new Date().toISOString()
+      차량목록, 고장목록, 팩목록, 이동목록, 차량변동, 부서목록, 저장시각: new Date().toISOString()
     }, null, 2);
 
     const 몸통 = {
@@ -1551,6 +1600,7 @@ function 저쪽것합치기(저쪽자료){
   팩목록   = 목록합치기(팩목록,   저쪽자료.팩목록);
   이동목록 = 목록합치기(이동목록, 저쪽자료.이동목록).sort((a,b)=>(b.created||0)-(a.created||0));
   차량변동 = 목록합치기(차량변동, 저쪽자료.차량변동).sort((a,b)=>(b.created||0)-(a.created||0));
+  부서목록 = 부서합치기(부서목록, 저쪽자료.부서목록);
   선택칸채우기(); 명단그리기(); 기록그리기(); 팩그리기(); 현황판그리기();
 }
 
