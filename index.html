@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261203-03
+  버전 : v20261203-04
+  (20261203-04 : 차량번호 옆 칸을 1칸으로 / 화면은 간략, 인쇄는 전체 내용)
   (20261203-03 : 종이 양식 모양 - 모든 차량을 한 줄씩, 간략 내용, A4 세로 한 장)
   (20261203-02 : 위쪽 저장 위치 표시를 깃허브 연결 상태에 맞춤)
   (20261203-01 : 현황판 화면은 간략히·누르면 상세·인쇄는 전체 / 중복 차량 자동 정리)
@@ -94,7 +95,7 @@
   .board{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 8px; align-items:start; }
   .route{ border:1px solid #9ab; border-radius:8px; overflow:hidden; }
   .route-head{ background:#cfe6cf; text-align:center; font-weight:700; font-size:13px; padding:6px 4px; }
-  .vrow{ display:grid; grid-template-columns:18px 36px minmax(0,1fr) minmax(0,1fr); font-size:11.5px; border-top:1px solid #dde; }
+  .vrow{ display:grid; grid-template-columns:18px 36px minmax(0,1fr); font-size:11.5px; border-top:1px solid #dde; }
   .vrow > div{ padding:4px 3px; border-left:1px solid #dde; min-height:24px; word-break:break-all; }
   .vrow > div:first-child{ border-left:none; color:var(--muted); text-align:right; }
   .vrow .vno{ font-weight:700; }
@@ -103,7 +104,8 @@
   .vrow.clickable{ cursor:pointer; }
   .vrow.clickable:hover{ outline:2px solid var(--primary); }
   /* 아직 저장하지 않고 지금 적고 있는 내용 : 파란 점선으로 미리 보여 줌 */
-  /* 현황판의 짧은 글 : 한 줄로, 넘치면 … */
+  /* 화면은 짧은 글만(한 줄), 인쇄할 때는 전체 글만 */
+  .full-txt{ display:none; }
   .short-txt{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .vrow .short-cell{ min-width:0; }
   /* 상세 창 글이 길면 창 안에서 위아래로 넘겨 볼 수 있게 */
@@ -162,8 +164,10 @@
     .route{ break-inside:avoid; page-break-inside:avoid; }
     .route-head{ font-size:9.5px; padding:2px 2px; }
     /* 차량 한 줄 : 글자 작게, 위아래 여백 줄이기 */
-    .vrow{ font-size:8px; grid-template-columns:14px 30px minmax(0,1fr) minmax(0,1fr); height:8mm; overflow:hidden; }
-    .vrow > div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .vrow{ font-size:8px; grid-template-columns:14px 30px minmax(0,1fr); min-height:8mm; }
+    .short-txt{ display:none; }
+    .full-txt{ display:inline; font-size:7.5px; line-height:1.2; }
+    .vrow > div{ word-break:break-all; overflow-wrap:anywhere; }
     .vrow > div{ padding:1px 2px; min-height:12px; }
     .print-title{ font-size:17px; letter-spacing:2px; margin-bottom:2px; }
     .print-month{ font-size:10px; margin-bottom:6px; }
@@ -208,7 +212,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261203-03</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261203-04</span></h1>
   <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -1163,21 +1167,23 @@ function 현황판그리기(){
           수리글 += (수리글 ? ' / ' : '') + '<span class="typing-txt">' + 안전글자(지금적는중.수리) + '</span>';
       }
 
+      // 고장 내용과 수리 내용을 한 칸에 합칩니다
+      const 한칸글 = 고장글 + (수리글 ? (고장글 ? ' → ' : '') + '수리: ' + 수리글 : '');
+
       let 반 = 정보 ? (정보.미완 > 0 ? ' bad' : ' fixed') : '';
       if (이차에적는중) 반 = ' typing';
 
       html += `<div class="vrow clickable${반}" onclick="차량보기('${안전글자(차.차량번호)}')">
         <div>${i+1}</div>
         <div class="vno">${안전글자(차.차량번호)}</div>
-        <div class="short-cell">${이차에적는중 ? 고장글 : 간략히(정보 && 정보.고장)}</div>
-        <div class="short-cell">${이차에적는중 ? 수리글 : 간략히(정보 && 정보.수리)}</div>
+        <div class="short-cell">${이차에적는중 ? 한칸글 : 간략히(정보, 한칸글)}</div>
       </div>`;
     });
 
     // 종이 양식의 87번 칸처럼, 아래에 빈 줄을 채웁니다
     if (노선 === '87'){
       for (let n = 차들.length; n < 15; n++)
-        html += '<div class="vrow"><div></div><div></div><div></div><div></div></div>';
+        html += '<div class="vrow"><div></div><div></div><div></div></div>';
     }
 
     html += '</div>';
@@ -1193,14 +1199,17 @@ function 현황판그리기(){
     (미완수 ? (' (수리 전 ' + 미완수 + '건)') : '');
 }
 
-/* 현황판(화면·인쇄)에 넣을 짧은 글을 만들어 줍니다.
-   원문들 : 고장(또는 수리) 내용 목록 */
-function 간략히(원문들){
-  if (!원문들 || 원문들.length === 0) return '';
+/* 화면용 짧은 글(.short-txt)과 인쇄용 전체 글(.full-txt)을 함께 만듭니다.
+   정보 : 그 차의 고장·수리 내용,  전체글 : 안전하게 바꾼 전체 내용 */
+function 간략히(정보, 전체글){
+  if (!정보) return '';
+  const 원문들 = 정보.고장.length ? 정보.고장 : 정보.수리;
+  if (원문들.length === 0) return '';
   const 한줄 = String(원문들[0]).replace(/\s+/g, ' ').trim();
-  const 짧게 = 한줄.length > 8 ? 한줄.slice(0, 8) + '…' : 한줄;           // 앞 8글자만
-  const 더 = 원문들.length > 1 ? ' 외 ' + (원문들.length - 1) : '';      // 여러 건이면 '외 몇'
-  return '<span class="short-txt">' + 안전글자(짧게) + 더 + '</span>';
+  const 짧게 = 한줄.length > 12 ? 한줄.slice(0, 12) + '…' : 한줄;        // 앞 12글자만
+  const 더 = 원문들.length > 1 ? ' 외 ' + (원문들.length - 1) : '';
+  return '<span class="short-txt">' + 안전글자(짧게) + 더 + '</span>' +
+         '<span class="full-txt">' + 전체글 + '</span>';
 }
 
 // 현황판에서 차량을 누르면 상세 내용을 창으로 보여 줍니다
