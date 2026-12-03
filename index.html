@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261203-04
+  버전 : v20261203-05
+  (20261203-05 : 화면 간략 표시에 수리 내용도 보이게 수정)
   (20261203-04 : 차량번호 옆 칸을 1칸으로 / 화면은 간략, 인쇄는 전체 내용)
   (20261203-03 : 종이 양식 모양 - 모든 차량을 한 줄씩, 간략 내용, A4 세로 한 장)
   (20261203-02 : 위쪽 저장 위치 표시를 깃허브 연결 상태에 맞춤)
@@ -212,7 +213,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261203-04</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261203-05</span></h1>
   <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -1203,12 +1204,19 @@ function 현황판그리기(){
    정보 : 그 차의 고장·수리 내용,  전체글 : 안전하게 바꾼 전체 내용 */
 function 간략히(정보, 전체글){
   if (!정보) return '';
-  const 원문들 = 정보.고장.length ? 정보.고장 : 정보.수리;
-  if (원문들.length === 0) return '';
-  const 한줄 = String(원문들[0]).replace(/\s+/g, ' ').trim();
-  const 짧게 = 한줄.length > 12 ? 한줄.slice(0, 12) + '…' : 한줄;        // 앞 12글자만
-  const 더 = 원문들.length > 1 ? ' 외 ' + (원문들.length - 1) : '';
-  return '<span class="short-txt">' + 안전글자(짧게) + 더 + '</span>' +
+  // 내용 목록을 앞 12글자짜리 짧은 글로 바꾸는 작은 도구
+  const 줄이기 = (원문들) => {
+    if (원문들.length === 0) return '';
+    const 한줄 = String(원문들[0]).replace(/\s+/g, ' ').trim();
+    const 짧게 = 한줄.length > 12 ? 한줄.slice(0, 12) + '…' : 한줄;
+    return 안전글자(짧게) + (원문들.length > 1 ? ' 외 ' + (원문들.length - 1) : '');
+  };
+  const 고장짧게 = 줄이기(정보.고장);
+  const 수리짧게 = 줄이기(정보.수리);
+  // 수리 내용은 둘째 줄에. 내용 없이 수리일만 있으면 '수리 완료'
+  const 수리줄 = 수리짧게 ? '수리: ' + 수리짧게 : (정보.고장.length && !정보.미완 ? '수리 완료' : '');
+  return (고장짧게 ? '<span class="short-txt">' + 고장짧게 + '</span>' : '') +
+         (수리줄 ? '<span class="short-txt">' + 수리줄 + '</span>' : '') +
          '<span class="full-txt">' + 전체글 + '</span>';
 }
 
