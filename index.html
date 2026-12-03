@@ -2,7 +2,9 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261202-10
+  버전 : v20261203-02
+  (20261203-02 : 위쪽 저장 위치 표시를 깃허브 연결 상태에 맞춤)
+  (20261203-01 : 현황판 화면은 간략히·누르면 상세·인쇄는 전체 / 중복 차량 자동 정리)
   (버전 표기 방법 : 날짜 8자리 + 그날의 몇 번째 수정인지 2자리
    예) v20261202-10 = 2026년 12월 2일에 열 번째로 고친 버전)
 
@@ -91,7 +93,7 @@
   .board{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
   .route{ border:1px solid #9ab; border-radius:8px; overflow:hidden; }
   .route-head{ background:#cfe6cf; text-align:center; font-weight:700; font-size:13px; padding:6px 4px; }
-  .vrow{ display:grid; grid-template-columns:24px 50px 1fr 1fr; font-size:11.5px; border-top:1px solid #dde; }
+  .vrow{ display:grid; grid-template-columns:18px 36px minmax(0,1fr) minmax(0,1fr); font-size:11.5px; border-top:1px solid #dde; }
   .vrow > div{ padding:4px 3px; border-left:1px solid #dde; min-height:24px; word-break:break-all; }
   .vrow > div:first-child{ border-left:none; color:var(--muted); text-align:right; }
   .vrow .vno{ font-weight:700; }
@@ -100,6 +102,12 @@
   .vrow.clickable{ cursor:pointer; }
   .vrow.clickable:hover{ outline:2px solid var(--primary); }
   /* 아직 저장하지 않고 지금 적고 있는 내용 : 파란 점선으로 미리 보여 줌 */
+  /* 화면에서는 짧은 글(.short-txt)만, 인쇄할 때는 전체 글(.full-txt)만 보여 줍니다 */
+  .full-txt{ display:none; white-space:pre-wrap; }
+  .short-txt{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vrow .short-cell{ min-width:0; }
+  /* 상세 창 글이 길면 창 안에서 위아래로 넘겨 볼 수 있게 */
+  #modal_msg{ max-height:60vh; overflow:auto; }
   .vrow.typing{ outline:2px dashed var(--primary); background:#eef4ff; }
   .typing-txt{ color:var(--primary); font-weight:700; }
 
@@ -141,6 +149,8 @@
     .main{ display:block; }                   /* 인쇄할 땐 두 칸 배치를 풀고 현황판만 */
     .col-right{ position:static; }
     .vrow.typing{ outline:none; background:#fff; }
+    .short-txt{ display:none; }      /* 인쇄 : 짧은 글은 숨기고 */
+    .full-txt{ display:inline; }     /* 전체 글을 보여 줌 */
     .card{ border:none; padding:0; margin:0; }
     .paper{ border:none; box-shadow:none; padding:0; border-radius:0; }
 
@@ -196,7 +206,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261202-10</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261203-02</span></h1>
   <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -527,6 +537,14 @@ function 모달닫기(결과){
 }
 
 function 동기화상태표시(켜짐, 문구){
+  // 깃허브를 설정해 둔 경우에는, 위쪽 알약에도 깃허브 상태를 보여 줍니다
+  if (!db사용가능 && 깃설정읽힘()){
+    const 안내 = ($('gh_msg') && $('gh_msg').textContent) || '';
+    켜짐 = 안내.indexOf('✅') === 0;                       // ✅ 로 시작하면 성공
+    문구 = 켜짐 ? '깃허브에 저장됩니다'
+         : (안내.indexOf('❌') === 0 || 안내.indexOf('⚠') === 0) ? '깃허브 저장 확인 필요 (아래 안내를 보세요)'
+         : '깃허브 연결 확인 중…';
+  }
   $('sync_dot').classList.toggle('on', !!켜짐);
   $('sync_text').textContent = 문구;
 }
@@ -550,7 +568,7 @@ function 로컬불러오기(){
     const 글 = localStorage.getItem(보관키);
     if (!글) return false;
     const 꾸러미 = JSON.parse(글);
-    차량목록 = Array.isArray(꾸러미.차량목록) ? 꾸러미.차량목록 : [];
+    차량목록 = 중복차량정리(Array.isArray(꾸러미.차량목록) ? 꾸러미.차량목록 : []);
     고장목록 = Array.isArray(꾸러미.고장목록) ? 꾸러미.고장목록 : [];
     팩목록   = Array.isArray(꾸러미.팩목록)   ? 꾸러미.팩목록   : [];
     이동목록 = Array.isArray(꾸러미.이동목록) ? 꾸러미.이동목록 : [];
@@ -558,6 +576,18 @@ function 로컬불러오기(){
     부서목록 = 부서합치기(기본부서, Array.isArray(꾸러미.부서목록) ? 꾸러미.부서목록 : []);
     return (차량목록.length + 고장목록.length + 팩목록.length) > 0;
   }catch(e){ return false; }
+}
+
+/* 같은 차량번호가 두 번 있으면 먼저 것 하나만 남깁니다.
+   고장 기록은 차량번호로 연결되어 있어 지워지지 않습니다. */
+function 중복차량정리(목록){
+  const 본것 = new Set();
+  return 목록.filter(x => {
+    const 번호 = String(x.차량번호).trim();
+    if (본것.has(번호)) return false;
+    본것.add(번호);
+    return true;
+  });
 }
 
 function 새번호(){ return 'L' + Date.now() + '-' + Math.random().toString(36).slice(2,6); }
@@ -1144,8 +1174,8 @@ function 현황판그리기(){
       html += `<div class="vrow clickable${반}" onclick="차량보기('${안전글자(차.차량번호)}')">
         <div>${i+1}</div>
         <div class="vno">${안전글자(차.차량번호)}</div>
-        <div>${고장글}</div>
-        <div>${수리글}</div>
+        <div class="short-cell">${이차에적는중 ? 고장글 : 간략히(정보 && 정보.고장, 고장글)}</div>
+        <div class="short-cell">${이차에적는중 ? 수리글 : 간략히(정보 && 정보.수리, 수리글)}</div>
       </div>`;
     });
 
@@ -1169,14 +1199,34 @@ function 현황판그리기(){
     (미완수 ? (' (수리 전 ' + 미완수 + '건)') : '');
 }
 
-function 차량보기(차량번호){
+/* 화면용 짧은 글과 인쇄용 전체 글을 함께 만들어 줍니다.
+   원문들 : 고장(또는 수리) 내용 목록,  전체글 : 안전하게 바꾼 전체 내용 */
+function 간략히(원문들, 전체글){
+  if (!원문들 || 원문들.length === 0) return '';
+  const 한줄 = String(원문들[0]).replace(/\s+/g, ' ').trim();
+  const 짧게 = 한줄.length > 8 ? 한줄.slice(0, 8) + '…' : 한줄;           // 앞 8글자만
+  const 더 = 원문들.length > 1 ? ' 외 ' + (원문들.length - 1) : '';      // 여러 건이면 '외 몇'
+  return '<span class="short-txt">' + 안전글자(짧게) + 더 + '</span>' +
+         '<span class="full-txt">' + 전체글 + '</span>';
+}
+
+// 현황판에서 차량을 누르면 상세 내용을 창으로 보여 줍니다
+async function 차량보기(차량번호){
   const 것들 = 고장목록.filter(x => x.차량번호 === 차량번호)
     .sort((a,b)=>String(b.발생일||'').localeCompare(String(a.발생일||'')));
   if (것들.length === 0){ 알림(차량번호 + '번 : 등록된 고장 기록이 없습니다.'); return; }
+  const 글 = 것들.map(x =>
+    '■ 발생일 ' + (x.발생일 || '-') +
+    '\n고장 : ' + (x.고장내역 || '-') +
+    '\n수리 : ' + (x.수리일 ? (x.수리일 + ' ' + (x.수리내역 || '')) : '수리 전' + (x.수리내역 ? ' / ' + x.수리내역 : '')) +
+    (x.비고 ? '\n비고 : ' + x.비고 : '')
+  ).join('\n\n');
+  const 목록보기 = await 커스텀확인(
+    차량번호 + '번 상세 내용\n\n' + 글 + '\n\n[확인] 아래 목록에서 수정하기   [취소] 닫기');
+  if (!목록보기) return;
   $('f_find').value = 차량번호;
   기록그리기();
   $('fault_list').scrollIntoView({ behavior:'smooth', block:'center' });
-  알림(차량번호 + '번 기록 ' + 것들.length + '건을 아래 목록에 보여드립니다.');
 }
 
 // ===================================================================
@@ -1481,10 +1531,16 @@ function 깃설정읽기(){
 }
 function 깃설정쓰기(){ try{ localStorage.setItem(깃보관키, JSON.stringify(깃설정)); }catch(e){} }
 
+// 저장소와 열쇠가 모두 들어 있는지 확인 (아직 준비 전이면 '아니오')
+function 깃설정읽힘(){
+  try{ return !!(깃설정.저장소 && 깃설정.토큰); }catch(e){ return false; }
+}
+
 function 깃상태표시(글){
   const 칸 = $('gh_state');
   if (칸) 칸.textContent = (깃설정.토큰 && 깃설정.저장소) ? '연결됨' : '설정 안 됨';
   if (글 && $('gh_msg')) $('gh_msg').innerHTML = 글;
+  if (글) 동기화상태표시(false, '이 컴퓨터에만 저장됩니다');   // 위쪽 알약도 새로 고침
 }
 
 /* 한글이 섞인 글자를 깃허브가 요구하는 형식(base64)으로 바꾸고 되돌리는 함수.
@@ -1626,7 +1682,7 @@ function 목록합치기(이쪽, 저쪽){
 }
 function 저쪽것합치기(저쪽자료){
   if (!저쪽자료) return;
-  차량목록 = 목록합치기(차량목록, 저쪽자료.차량목록);
+  차량목록 = 중복차량정리(목록합치기(차량목록, 저쪽자료.차량목록));
   고장목록 = 목록합치기(고장목록, 저쪽자료.고장목록).sort((a,b)=>(b.created||0)-(a.created||0));
   팩목록   = 목록합치기(팩목록,   저쪽자료.팩목록);
   이동목록 = 목록합치기(이동목록, 저쪽자료.이동목록).sort((a,b)=>(b.created||0)-(a.created||0));
