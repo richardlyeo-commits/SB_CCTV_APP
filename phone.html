@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!--
+  기사 전화번호 검색   버전 : 20261204-01
+  이 파일에는 전화번호가 들어 있지 않습니다.
+  자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>기사 전화 검색</title>
+<style>
+/* ===== 꾸미기 : 색, 글자 크기, 모양 ===== */
+*{box-sizing:border-box}
+body{margin:0;background:#f1f4fb;color:#1f2430;font-family:"Malgun Gothic",sans-serif;padding:16px}
+.wrap{max-width:640px;margin:0 auto}
+header{background:linear-gradient(135deg,#2f6fed,#6a4be0);color:#fff;border-radius:18px;padding:20px}
+header h1{margin:0 0 12px;font-size:21px}
+#q{width:100%;border:0;border-radius:14px;padding:14px;font-size:34px;text-align:center;letter-spacing:6px}
+#state{margin:10px 2px;font-size:13px;color:#667}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:10px;box-shadow:0 2px 8px rgba(30,40,90,.08)}
+.name{font-size:26px;font-weight:700}
+.route{display:inline-block;background:#e6f2e6;color:#256b2b;border-radius:999px;padding:3px 12px;font-size:14px;margin-left:8px;vertical-align:4px}
+.info{font-size:18px;margin-top:6px}
+.info a{color:#1b4fc4;text-decoration:none;font-weight:700}
+details{background:#fff;border-radius:14px;padding:14px;margin-top:20px;font-size:14px}
+summary{cursor:pointer;font-weight:700}
+input.set,textarea{width:100%;padding:10px;border:1px solid #ccd;border-radius:9px;margin:5px 0;font-family:inherit}
+button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📞 기사 전화 검색</h1>
+    <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
+  </header>
+  <div id="state">자료를 확인하는 중…</div>
+  <div id="result"></div>
+
+  <details>
+    <summary>⚙ 연결 설정</summary>
+    <input class="set" id="repo" placeholder="richardlyeo-commits/SB_CCTV_DATA">
+    <input class="set" id="token" type="password" placeholder="열쇠(토큰) - 이미 저장돼 있으면 비워 두세요">
+    <button id="connect">저장하고 불러오기</button>
+  </details>
+  <details>
+    <summary>📋 명단 새로 넣기 (엑셀에서 붙여넣기)</summary>
+    <p>엑셀에서 <b>필터를 모두 해제</b>하고, 노선 · 이름 · 전화번호 · 차번호 칸을 선택해 복사(Ctrl+C)한 뒤 아래에 붙여넣으세요(Ctrl+V).<br>
+    <b>기존 명단 전체가 새 내용으로 바뀝니다.</b></p>
+    <textarea id="paste" rows="6"></textarea>
+    <button id="save">깃허브에 저장</button>
+  </details>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);              // 화면의 칸을 찾는 짧은 이름
+const KEY = 'sb_cctv_github';                             // CCTV 프로그램과 같은 연결 설정을 함께 씁니다
+const FILE = 'data/drivers.json';                         // 비공개 저장소 안의 자료 파일
+let drivers = [];                                         // 기사 명단 (화면을 닫으면 사라짐)
+
+function config(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }
+const url = () => 'https://api.github.com/repos/' + config().저장소 + '/contents/' + FILE;
+const headers = () => ({ Authorization:'Bearer ' + config().토큰, Accept:'application/vnd.github+json' });
+const digits = t => String(t || '').replace(/\D/g, '');   // 숫자만 남기기
+const safe = t => String(t || '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');  // 특수문자 무력화
+const say = t => $('state').textContent = t;              // 안내 문구 보여주기
+
+// 깃허브에서 명단 내려받기
+async function load(){
+  const c = config();
+  $('repo').value = c.저장소 || '';
+  if (!c.저장소 || !c.토큰) return say('아래 [연결 설정]에 저장소와 열쇠를 넣어 주세요.');
+  try{
+    const r = await fetch(url() + '?t=' + Date.now(), { headers: headers() });
+    if (r.status === 404) return say('저장된 명단이 없습니다. [명단 새로 넣기]를 해 주세요. (저장소 이름도 확인)');
+    if (!r.ok) return say('❌ 불러오기 실패 (' + r.status + ') - 저장소 이름과 열쇠를 확인해 주세요.');
+    const bytes = Uint8Array.from(atob((await r.json()).content.replace(/\n/g, '')), x => x.charCodeAt(0));
+    drivers = JSON.parse(new TextDecoder().decode(bytes));   // 한글이 깨지지 않게 풀기
+    say('✅ 기사 ' + drivers.length + '명');
+    search();
+  }catch(e){ say('❌ 불러오지 못했습니다. 인터넷과 설정을 확인해 주세요.'); }
+}
+
+// 4자리로 찾기 : 전화번호 뒤 4자리 또는 차번호 뒤 4자리
+function search(){
+  const q = digits($('q').value);
+  if (q.length < 4){ $('result').innerHTML = ''; return; }
+  const found = drivers.filter(d => digits(d.phone).endsWith(q) || digits(d.car).endsWith(q));
+  $('result').innerHTML = found.length ? found.map(d => `
+    <div class="card">
+      <span class="name">${safe(d.name)}</span><span class="route">${safe(d.route)}</span>
+      <div class="info">📱 <a href="tel:${digits(d.phone)}">${safe(d.phone)}</a>
+        <small>${digits(d.phone).endsWith(q) ? '(전화번호 일치)' : '(차번호 일치)'}</small></div>
+      <div class="info">🚗 ${safe(d.car) || '-'}</div>
+    </div>`).join('') : '<div class="card">일치하는 기사가 없습니다.</div>';
+}
+
+// 엑셀에서 붙여넣은 글을 명단으로 바꾸기 (칸 순서 : 노선, 이름, 전화번호, 차번호)
+function parse(text){
+  const list = []; let skipped = 0;
+  text.split('\n').filter(l => l.trim()).forEach(line => {
+    const cells = line.split('\t').map(x => x.trim());
+    const i = cells.findIndex(x => /^0?1[016789]\d{7,8}$/.test(digits(x)) && /^[\d\s()\-.]+$/.test(x));  // 전화번호 칸 찾기
+    if (i < 2){ skipped++; return; }
+    list.push({ route: cells[i-2], name: cells[i-1], phone: cells[i], car: cells[i+1] || '' });
+  });
+  return { list, skipped };
+}
+
+$('q').addEventListener('input', search);
+$('connect').onclick = () => {
+  const c = config();
+  c.저장소 = $('repo').value.trim();
+  if ($('token').value.trim()) c.토큰 = $('token').value.trim();
+  c.sha = c.sha || '';
+  localStorage.setItem(KEY, JSON.stringify(c));
+  $('token').value = ''; drivers = []; load();
+};
+$('save').onclick = async () => {
+  const { list, skipped } = parse($('paste').value);
+  if (!config().토큰) return alert('먼저 [연결 설정]을 해 주세요.');
+  if (!list.length) return alert('읽을 수 있는 줄이 없습니다. 노선·이름·전화번호 칸을 함께 복사했는지 확인하세요.');
+  if (!confirm(list.length + '명을 저장합니다. (읽지 못한 줄 ' + skipped + '개)\n지금 명단 ' + drivers.length + '명은 바뀝니다. 계속할까요?')) return;
+  try{
+    const old = await fetch(url() + '?t=' + Date.now(), { headers: headers() });
+    if (!old.ok && old.status !== 404) throw new Error(old.status);
+    const bytes = new TextEncoder().encode(JSON.stringify(list));
+    const body = { message:'기사 명단 저장', content: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) };
+    if (old.ok) body.sha = (await old.json()).sha;          // 있던 파일을 고칠 때 필요한 확인값
+    const r = await fetch(url(), { method:'PUT', headers: headers(), body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    drivers = list; $('paste').value = ''; say('✅ 저장했습니다. 기사 ' + list.length + '명'); search();
+    alert('저장했습니다.');
+  }catch(e){ alert('저장 실패 (' + e.message + ') - 설정과 인터넷을 확인해 주세요.'); }
+};
+load();
+</script>
+</body>
+</html>
