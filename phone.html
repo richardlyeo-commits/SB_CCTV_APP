@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261204-06
+  기사 전화번호 검색   버전 : 20261204-07
   이 파일에는 전화번호가 들어 있지 않습니다.
   자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
 -->
@@ -34,7 +34,7 @@ button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:11px 16p
 <body>
 <div class="wrap">
   <header>
-    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261204-06</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
+    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261204-07</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
     <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
     <!-- 무엇으로 찾을지 고르기 -->
     <div style="margin-top:10px;text-align:center">
@@ -139,10 +139,19 @@ $('q').addEventListener('keydown', e => {
   if (e.key === 'Enter'){ search(); $('q').select(); }      // 엔터 : 다시 찾고 전체 선택
   if (e.key === 'Escape'){ $('q').value = ''; search(); }   // Esc : 지우기
 });
-// 새 기사 칸에서 엔터를 치면 [기사 추가하고 저장]과 같음
-['n_route','n_name','n_phone','n_car'].forEach(id => $(id).addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.isComposing && !$('add').disabled) $('add').click();   // 한글 조합 중에는 기다림
-}));
+// 새 기사 칸 : 엔터를 치면 다음 칸으로, 마지막(차번호) 칸에서 치면 저장
+const fields = ['n_route','n_name','n_phone','n_car'];
+let pressed = '';                                           // 엔터를 누르기 시작한 칸
+fields.forEach((id, i) => {
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') pressed = id; });
+  $(id).addEventListener('keyup', e => {                    // 손을 뗄 때 이동 : 한글 마지막 글자가 완성된 뒤라 안전
+    if (pressed !== id) return;
+    if (!(e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter')) return;
+    pressed = '';
+    if (i < fields.length - 1) $(fields[i + 1]).focus();    // 다음 칸으로
+    else if (!$('add').disabled) $('add').click();          // 마지막 칸이면 저장
+  });
+});
 window.addEventListener('focus', () => { if (document.activeElement === document.body) $('q').focus(); });
 $('q').focus();
 $('connect').onclick = () => {
