@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261204-07
+  기사 전화번호 검색   버전 : 20261204-08
   이 파일에는 전화번호가 들어 있지 않습니다.
   자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
 -->
@@ -34,7 +34,7 @@ button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:11px 16p
 <body>
 <div class="wrap">
   <header>
-    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261204-07</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
+    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261204-08</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
     <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
     <!-- 무엇으로 찾을지 고르기 -->
     <div style="margin-top:10px;text-align:center">
@@ -206,14 +206,28 @@ $('add').onclick = async () => {
   $('add').disabled = true;                                   // 두 번 눌러 두 번 저장되는 것 막기
   try{
     const now = await readFile();                             // 최신 명단을 받아 거기에 더함
-    if (now.list.some(x => digits(x.phone) === num)) alert('같은 전화번호가 이미 있습니다.');
-    else {
-      now.list.push(d);
+    const clear = () => { fields.forEach(id => $(id).value = ''); $('n_route').focus(); };   // 입력칸 비우기
+    const old = now.list.find(x => digits(x.phone) === num);   // 같은 번호로 등록된 사람 찾기
+    let done = '';
+    if (!old){                                                // 처음 보는 번호 : 새로 추가
+      now.list.push(d); done = d.name + ' 기사를 추가했습니다.';
+    } else {                                                  // 이미 있는 번호 : 달라진 것만 골라냄
+      const names = { route:'노선', name:'이름', car:'차번호' };
+      // 빈 칸은 '안 바꿈'으로 봅니다 (기존 내용을 지우지 않음)
+      const changed = Object.keys(names).filter(k => d[k] && d[k] !== (old[k] || ''));
+      if (!changed.length){
+        alert(old.name + ' 기사는 이미 같은 내용으로 등록되어 있습니다.'); clear();
+      } else if (confirm('이미 등록된 번호입니다 : ' + old.name + '\n\n' +
+                 changed.map(k => names[k] + ' : ' + (old[k] || '(없음)') + ' → ' + d[k]).join('\n') +
+                 '\n\n이렇게 바꿔서 저장할까요?')){
+        changed.forEach(k => old[k] = d[k]); done = old.name + ' 기사 정보를 수정했습니다.';
+      }                                                       // 취소하면 입력한 내용을 그대로 둠
+    }
+    if (done){
       await writeFile(now.list, now.sha);
-      drivers = now.list;
-      ['n_route','n_name','n_phone','n_car'].forEach(id => $(id).value = '');
-      say('✅ ' + d.name + ' 기사를 추가했습니다. 모두 ' + drivers.length + '명'); search();
-      alert('추가했습니다.');
+      drivers = now.list; clear();
+      say('✅ ' + done + ' 모두 ' + drivers.length + '명'); search();
+      alert(done);
     }
   }catch(e){ alert('저장 실패 (' + e.message + ') - 설정과 인터넷을 확인해 주세요.'); }
   $('add').disabled = false;
