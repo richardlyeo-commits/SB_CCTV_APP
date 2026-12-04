@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261204-08
+  기사 전화번호 검색   버전 : 20261204-09
   이 파일에는 전화번호가 들어 있지 않습니다.
   자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
 -->
@@ -34,7 +34,7 @@ button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:11px 16p
 <body>
 <div class="wrap">
   <header>
-    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261204-08</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
+    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261204-09</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
     <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
     <!-- 무엇으로 찾을지 고르기 -->
     <div style="margin-top:10px;text-align:center">
@@ -46,13 +46,14 @@ button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:11px 16p
   <div id="state">자료를 확인하는 중…</div>
   <div id="result"></div>
 
-  <details>
-    <summary>➕ 새로 온 기사 넣기</summary>
+  <details id="form">
+    <summary id="formTitle">➕ 새로 온 기사 넣기</summary>
     <input class="set" id="n_route" placeholder="노선 (예: 5-2)">
     <input class="set" id="n_name" placeholder="이름">
     <input class="set" id="n_phone" inputmode="tel" placeholder="전화번호 (예: 01012345678)">
     <input class="set" id="n_car" placeholder="차번호 (없으면 비워 두세요)">
     <button id="add">기사 추가하고 저장</button>
+    <button id="cancel" hidden>수정 취소</button>
   </details>
   <details>
     <summary>⚙ 연결 설정</summary>
@@ -115,6 +116,7 @@ function search(){
       <div class="info">📱 <a href="tel:${digits(d.phone)}">${safe(d.phone)}</a>
         <small>${byPhone(d) ? '(전화번호 일치)' : '(차번호 일치)'}</small></div>
       <div class="info">🚗 ${safe(d.car) || '-'}</div>
+      <button class="edit" data-phone="${digits(d.phone)}">✏️ 수정</button>
     </div>`).join('') : '<div class="card">일치하는 기사가 없습니다.</div>';
 }
 
@@ -195,6 +197,29 @@ async function writeFile(list, sha){
   if (!r.ok) throw new Error(r.status);
 }
 
+// ===== 수정 기능 =====
+let editing = '';                                             // 고치는 중인 기사의 원래 전화번호 (비었으면 새로 넣기)
+function stopEdit(){
+  editing = '';
+  $('formTitle').textContent = '➕ 새로 온 기사 넣기';
+  $('add').textContent = '기사 추가하고 저장';
+  $('cancel').hidden = true;
+}
+$('result').addEventListener('click', e => {                  // 결과 카드의 [수정] 단추를 눌렀을 때
+  const b = e.target.closest('.edit');
+  if (!b) return;
+  const d = drivers.find(x => digits(x.phone) === b.dataset.phone);
+  if (!d) return;
+  editing = b.dataset.phone;
+  $('n_route').value = d.route || ''; $('n_name').value = d.name || '';
+  $('n_phone').value = d.phone || ''; $('n_car').value = d.car || '';
+  $('formTitle').textContent = '✏️ ' + d.name + ' 기사 정보 수정';
+  $('add').textContent = '수정 내용 저장';
+  $('cancel').hidden = false;
+  $('form').open = true; $('form').scrollIntoView({ behavior:'smooth' }); $('n_route').focus();
+});
+$('cancel').onclick = () => { stopEdit(); ['n_route','n_name','n_phone','n_car'].forEach(id => $(id).value = ''); };
+
 // 새로 온 기사 한 명 추가
 $('add').onclick = async () => {
   const d = { route: $('n_route').value.trim(), name: $('n_name').value.trim(),
@@ -209,7 +234,12 @@ $('add').onclick = async () => {
     const clear = () => { fields.forEach(id => $(id).value = ''); $('n_route').focus(); };   // 입력칸 비우기
     const old = now.list.find(x => digits(x.phone) === num);   // 같은 번호로 등록된 사람 찾기
     let done = '';
-    if (!old){                                                // 처음 보는 번호 : 새로 추가
+    if (editing){                                             // [수정]을 눌러서 고치는 중
+      const target = now.list.find(x => digits(x.phone) === editing);
+      if (!target) alert('고치려던 기사를 명단에서 찾지 못했습니다. [수정 취소] 후 다시 검색해 주세요.');
+      else if (old && old !== target) alert('그 전화번호는 ' + old.name + ' 기사가 쓰고 있습니다.');
+      else { Object.assign(target, d); done = d.name + ' 기사 정보를 수정했습니다.'; stopEdit(); }   // 빈칸도 그대로 반영
+    } else if (!old){                                                // 처음 보는 번호 : 새로 추가
       now.list.push(d); done = d.name + ' 기사를 추가했습니다.';
     } else {                                                  // 이미 있는 번호 : 달라진 것만 골라냄
       const names = { route:'노선', name:'이름', car:'차번호' };
@@ -352,10 +382,12 @@ function 한글입력처리(e){
     try{ 칸.setSelectionRange(새값.length, 새값.length); }catch(err){}
   }
 }
-$('n_name').setAttribute('lang', 'ko');
-$('n_name').addEventListener('input', 한글입력처리);
-$('n_name').addEventListener('focus', () => 상태초기화($('n_name')));
-$('n_name').addEventListener('blur',  () => 상태초기화($('n_name')));
+['n_name','n_car'].forEach(id => {                         // 이름 칸과 차번호 칸
+  $(id).setAttribute('lang', 'ko');
+  $(id).addEventListener('input', 한글입력처리);
+  $(id).addEventListener('focus', () => 상태초기화($(id)));
+  $(id).addEventListener('blur',  () => 상태초기화($(id)));
+});
 load();
 </script>
 </body>
