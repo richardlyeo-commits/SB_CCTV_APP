@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261204-01
+  기사 전화번호 검색   버전 : 20261204-03
   이 파일에는 전화번호가 들어 있지 않습니다.
   자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
 -->
-<html lang="ko">
+<html lang="ko" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">   <!-- 자동 번역이 글자를 바꾸지 못하게 -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>기사 전화 검색</title>
@@ -35,10 +36,24 @@ button{background:#2f6fed;color:#fff;border:0;border-radius:9px;padding:11px 16p
   <header>
     <h1>📞 기사 전화 검색</h1>
     <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
+    <!-- 무엇으로 찾을지 고르기 -->
+    <div style="margin-top:10px;text-align:center">
+      <label><input type="radio" name="kind" value="all" checked> 둘 다</label>　
+      <label><input type="radio" name="kind" value="phone"> 📱 전화번호</label>　
+      <label><input type="radio" name="kind" value="car"> 🚗 차량번호</label>
+    </div>
   </header>
   <div id="state">자료를 확인하는 중…</div>
   <div id="result"></div>
 
+  <details>
+    <summary>➕ 새로 온 기사 넣기</summary>
+    <input class="set" id="n_route" placeholder="노선 (예: 5-2)">
+    <input class="set" id="n_name" placeholder="이름">
+    <input class="set" id="n_phone" inputmode="tel" placeholder="전화번호 (예: 01012345678)">
+    <input class="set" id="n_car" placeholder="차번호 (없으면 비워 두세요)">
+    <button id="add">기사 추가하고 저장</button>
+  </details>
   <details>
     <summary>⚙ 연결 설정</summary>
     <input class="set" id="repo" placeholder="richardlyeo-commits/SB_CCTV_DATA">
@@ -87,12 +102,15 @@ async function load(){
 function search(){
   const q = digits($('q').value);
   if (q.length < 4){ $('result').innerHTML = ''; return; }
-  const found = drivers.filter(d => digits(d.phone).endsWith(q) || digits(d.car).endsWith(q));
+  const kind = document.querySelector('input[name=kind]:checked').value;   // 고른 검색 방법
+  const byPhone = d => kind !== 'car'   && digits(d.phone).endsWith(q);
+  const byCar   = d => kind !== 'phone' && digits(d.car).endsWith(q);
+  const found = drivers.filter(d => byPhone(d) || byCar(d));
   $('result').innerHTML = found.length ? found.map(d => `
     <div class="card">
       <span class="name">${safe(d.name)}</span><span class="route">${safe(d.route)}</span>
       <div class="info">📱 <a href="tel:${digits(d.phone)}">${safe(d.phone)}</a>
-        <small>${digits(d.phone).endsWith(q) ? '(전화번호 일치)' : '(차번호 일치)'}</small></div>
+        <small>${byPhone(d) ? '(전화번호 일치)' : '(차번호 일치)'}</small></div>
       <div class="info">🚗 ${safe(d.car) || '-'}</div>
     </div>`).join('') : '<div class="card">일치하는 기사가 없습니다.</div>';
 }
@@ -124,17 +142,55 @@ $('save').onclick = async () => {
   if (!list.length) return alert('읽을 수 있는 줄이 없습니다. 노선·이름·전화번호 칸을 함께 복사했는지 확인하세요.');
   if (!confirm(list.length + '명을 저장합니다. (읽지 못한 줄 ' + skipped + '개)\n지금 명단 ' + drivers.length + '명은 바뀝니다. 계속할까요?')) return;
   try{
-    const old = await fetch(url() + '?t=' + Date.now(), { headers: headers() });
-    if (!old.ok && old.status !== 404) throw new Error(old.status);
-    const bytes = new TextEncoder().encode(JSON.stringify(list));
-    const body = { message:'기사 명단 저장', content: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) };
-    if (old.ok) body.sha = (await old.json()).sha;          // 있던 파일을 고칠 때 필요한 확인값
-    const r = await fetch(url(), { method:'PUT', headers: headers(), body: JSON.stringify(body) });
-    if (!r.ok) throw new Error(r.status);
+    const old = await readFile();
+    await writeFile(list, old.sha);
     drivers = list; $('paste').value = ''; say('✅ 저장했습니다. 기사 ' + list.length + '명'); search();
     alert('저장했습니다.');
   }catch(e){ alert('저장 실패 (' + e.message + ') - 설정과 인터넷을 확인해 주세요.'); }
 };
+
+// 깃허브의 지금 명단 읽기 (파일이 아직 없으면 빈 명단)
+async function readFile(){
+  const r = await fetch(url() + '?t=' + Date.now(), { headers: headers() });
+  if (r.status === 404) return { list: [], sha: '' };
+  if (!r.ok) throw new Error(r.status);
+  const j = await r.json();
+  const bytes = Uint8Array.from(atob(j.content.replace(/\n/g, '')), x => x.charCodeAt(0));
+  return { list: JSON.parse(new TextDecoder().decode(bytes)), sha: j.sha };
+}
+// 명단을 깃허브에 쓰기
+async function writeFile(list, sha){
+  const bytes = new TextEncoder().encode(JSON.stringify(list));
+  const body = { message:'기사 명단 저장', content: btoa(Array.from(bytes, b => String.fromCharCode(b)).join('')) };
+  if (sha) body.sha = sha;                                   // 있던 파일을 고칠 때 필요한 확인값
+  const r = await fetch(url(), { method:'PUT', headers: headers(), body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status);
+}
+
+// 새로 온 기사 한 명 추가
+$('add').onclick = async () => {
+  const d = { route: $('n_route').value.trim(), name: $('n_name').value.trim(),
+              phone: $('n_phone').value.trim(), car: $('n_car').value.trim() };
+  if (!config().토큰) return alert('먼저 [연결 설정]을 해 주세요.');
+  const num = digits(d.phone);
+  if (!d.name || !/^01\d{8,9}$/.test(num)) return alert('이름과 휴대전화 번호를 정확히 적어 주세요.');
+  d.phone = '(' + num.slice(0,3) + ') ' + num.slice(3,-4) + '-' + num.slice(-4);   // 보기 좋게
+  $('add').disabled = true;                                   // 두 번 눌러 두 번 저장되는 것 막기
+  try{
+    const now = await readFile();                             // 최신 명단을 받아 거기에 더함
+    if (now.list.some(x => digits(x.phone) === num)) alert('같은 전화번호가 이미 있습니다.');
+    else {
+      now.list.push(d);
+      await writeFile(now.list, now.sha);
+      drivers = now.list;
+      ['n_route','n_name','n_phone','n_car'].forEach(id => $(id).value = '');
+      say('✅ ' + d.name + ' 기사를 추가했습니다. 모두 ' + drivers.length + '명'); search();
+      alert('추가했습니다.');
+    }
+  }catch(e){ alert('저장 실패 (' + e.message + ') - 설정과 인터넷을 확인해 주세요.'); }
+  $('add').disabled = false;
+};
+document.querySelectorAll('input[name=kind]').forEach(x => x.onchange = search);
 load();
 </script>
 </body>
