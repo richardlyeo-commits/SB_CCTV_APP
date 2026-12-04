@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261204-03
+  기사 전화번호 검색   버전 : 20261204-04
   이 파일에는 전화번호가 들어 있지 않습니다.
   자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
 -->
@@ -92,11 +92,14 @@ async function load(){
     if (r.status === 404) return say('저장된 명단이 없습니다. [명단 새로 넣기]를 해 주세요. (저장소 이름도 확인)');
     if (!r.ok) return say('❌ 불러오기 실패 (' + r.status + ') - 저장소 이름과 열쇠를 확인해 주세요.');
     const bytes = Uint8Array.from(atob((await r.json()).content.replace(/\n/g, '')), x => x.charCodeAt(0));
-    drivers = JSON.parse(new TextDecoder().decode(bytes));   // 한글이 깨지지 않게 풀기
+    drivers = unique(JSON.parse(new TextDecoder().decode(bytes)));   // 한글이 깨지지 않게 풀기
     say('✅ 기사 ' + drivers.length + '명');
     search();
   }catch(e){ say('❌ 불러오지 못했습니다. 인터넷과 설정을 확인해 주세요.'); }
 }
+
+// 같은 전화번호가 두 번 있으면 하나만 남깁니다 (나중에 적힌 것을 남김)
+const unique = list => Array.from(new Map(list.map(d => [digits(d.phone), d])).values());
 
 // 4자리로 찾기 : 전화번호 뒤 4자리 또는 차번호 뒤 4자리
 function search(){
@@ -127,7 +130,21 @@ function parse(text){
   return { list, skipped };
 }
 
-$('q').addEventListener('input', search);
+$('q').addEventListener('input', () => {
+  search();
+  if (digits($('q').value).length === 4) $('q').select();    // 4자리가 되면 전체 선택 → 다음 숫자를 치면 새로 시작
+});
+$('q').addEventListener('focus', () => $('q').select());
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ search(); $('q').select(); }      // 엔터 : 다시 찾고 전체 선택
+  if (e.key === 'Escape'){ $('q').value = ''; search(); }   // Esc : 지우기
+});
+// 새 기사 칸에서 엔터를 치면 [기사 추가하고 저장]과 같음
+['n_route','n_name','n_phone','n_car'].forEach(id => $(id).addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing && !$('add').disabled) $('add').click();   // 한글 조합 중에는 기다림
+}));
+window.addEventListener('focus', () => { if (document.activeElement === document.body) $('q').focus(); });
+$('q').focus();
 $('connect').onclick = () => {
   const c = config();
   c.저장소 = $('repo').value.trim();
@@ -137,10 +154,12 @@ $('connect').onclick = () => {
   $('token').value = ''; drivers = []; load();
 };
 $('save').onclick = async () => {
-  const { list, skipped } = parse($('paste').value);
+  const parsed = parse($('paste').value);
+  const list = unique(parsed.list), skipped = parsed.skipped;
+  const doubled = parsed.list.length - list.length;        // 겹쳐서 뺀 수
   if (!config().토큰) return alert('먼저 [연결 설정]을 해 주세요.');
   if (!list.length) return alert('읽을 수 있는 줄이 없습니다. 노선·이름·전화번호 칸을 함께 복사했는지 확인하세요.');
-  if (!confirm(list.length + '명을 저장합니다. (읽지 못한 줄 ' + skipped + '개)\n지금 명단 ' + drivers.length + '명은 바뀝니다. 계속할까요?')) return;
+  if (!confirm(list.length + '명을 저장합니다. (읽지 못한 줄 ' + skipped + '개, 중복 ' + doubled + '개 제외)\n지금 명단 ' + drivers.length + '명은 바뀝니다. 계속할까요?')) return;
   try{
     const old = await readFile();
     await writeFile(list, old.sha);
@@ -156,7 +175,7 @@ async function readFile(){
   if (!r.ok) throw new Error(r.status);
   const j = await r.json();
   const bytes = Uint8Array.from(atob(j.content.replace(/\n/g, '')), x => x.charCodeAt(0));
-  return { list: JSON.parse(new TextDecoder().decode(bytes)), sha: j.sha };
+  return { list: unique(JSON.parse(new TextDecoder().decode(bytes))), sha: j.sha };
 }
 // 명단을 깃허브에 쓰기
 async function writeFile(list, sha){
