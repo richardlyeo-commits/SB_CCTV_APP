@@ -2,7 +2,9 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  (20261218-01 : 팩 이름을 월암_노선_차량번호로 표시, 창고→사무실)
+  버전 : v20261218-02
+  (20261218-02 : 왼쪽 입력 영역에 메뉴 추가 - 고장·수리 입력 / 기록 / 팩 관리 / 차량 명단 / 저장 설정)
+  (20261218-01 : 팩 이름을 월암_노선_차량번호로 표시 / 창고→사무실 / 오른쪽에 팩 현황 탭과 입력 미리보기)
   (20261203-05 : 화면 간략 표시에 수리 내용도 보이게 수정)
   (20261203-04 : 차량번호 옆 칸을 1칸으로 / 화면은 간략, 인쇄는 전체 내용)
   (20261203-03 : 종이 양식 모양 - 모든 차량을 한 줄씩, 간략 내용, A4 세로 한 장)
@@ -153,6 +155,8 @@
     .route, .vrow, .vrow > div{ border-color:#555 !important; }
     .route, .route-head, .vrow{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     .no-print{ display:none !important; }
+    #view_board{ display:block !important; }   /* 인쇄할 땐 항상 현황판만 */
+    #view_pack{ display:none !important; }
     .main{ display:block; }                   /* 인쇄할 땐 두 칸 배치를 풀고 현황판만 */
     .col-right{ position:static; }
     .vrow.typing{ outline:none; background:#fff; }
@@ -209,13 +213,23 @@
     .board{ grid-template-columns:repeat(2,1fr); }
     .row3{ grid-template-columns:1fr; }
   }
+  /* 왼쪽 메뉴 (고장·수리 / 기록 / 팩 / 차량 / 저장) */
+  .lmenu{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .ltab{ flex:1 1 auto; padding:10px 10px; background:#eceef5; color:#555; font-size:13.5px; font-weight:700; white-space:nowrap; }
+  .ltab.on{ background:var(--primary); color:#fff; }
+  /* 오른쪽 탭 메뉴 (현황판 / 팩 현황) */
+  .tabs{ display:flex; gap:6px; margin-bottom:12px; }
+  .tab{ flex:1; padding:10px 8px; background:#eceef5; color:#555; font-size:14px; font-weight:700; }
+  .tab.on{ background:var(--primary); color:#fff; }
+  .typing-box{ border:2px dashed var(--primary); background:#eef4ff; border-radius:10px;
+               padding:9px 11px; margin-bottom:10px; font-size:13px; }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261218-01</span></h1>
-  <div class="pill no-print"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261218-02</span></h1>
+  <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
     현황판은 [인쇄] 단추로 종이 양식처럼 뽑을 수 있습니다.
@@ -223,6 +237,15 @@
 
   <div class="main">
     <div class="col-left">
+  <!-- 왼쪽 메뉴 : 누르면 그 칸만 보입니다 -->
+  <div class="lmenu no-print">
+    <button type="button" class="ltab on" id="lt_fault" onclick="왼쪽메뉴('fault')">🛠 고장·수리 입력</button>
+    <button type="button" class="ltab" id="lt_list"  onclick="왼쪽메뉴('list')">📒 기록</button>
+    <button type="button" class="ltab" id="lt_pack"  onclick="왼쪽메뉴('pack')">💾 팩 관리</button>
+    <button type="button" class="ltab" id="lt_car"   onclick="왼쪽메뉴('car')">🚌 차량 명단</button>
+    <button type="button" class="ltab" id="lt_save"  onclick="왼쪽메뉴('save')">☁️ 저장 설정</button>
+  </div>
+  <div id="lp_fault">
   <!-- ===================== 고장·수리 입력 ===================== -->
   <div class="card no-print">
     <h2><span class="icon">🛠</span>고장 등록 · 수리 입력</h2>
@@ -295,6 +318,8 @@
     </div>
   </div>
 
+  </div>
+  <div id="lp_list" class="hidden">
   <!-- ===================== 기록 목록 ===================== -->
   <div class="card no-print">
     <h2><span class="icon">📒</span>고장 · 수리 기록
@@ -308,6 +333,8 @@
     <div id="fault_list"></div>
   </div>
 
+  </div>
+  <div id="lp_pack" class="hidden">
   <!-- ===================== 팩 관리 ===================== -->
   <div class="card no-print">
     <h2><span class="icon">💾</span>저장장치(팩) 관리
@@ -321,11 +348,11 @@
     <div class="row3">
       <div>
         <label>팩 번호</label>
-        <input type="text" id="p_no" lang="ko" placeholder="예: P-01"
+        <input type="text" id="p_no" lang="ko" placeholder="예: 1200 또는 예비1"
           autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
       <div>
-        <label>옮길 차량 <span class="hint">차량번호 또는 부서명(교통안전부 등) · 사무실로 뺄 땐 비움</span></label>
+        <label>옮길 차량 <span class="hint">차량·부서 (비우면 사무실)</span></label>
         <input type="text" id="p_car" list="p_car_list" lang="ko" placeholder="예: 1029 또는 교통안전부"
           autocapitalize="off" autocorrect="off" spellcheck="false">
         <datalist id="p_car_list"></datalist>
@@ -340,17 +367,10 @@
       <button class="btn-main" onclick="팩이동()">팩 이동 / 등록</button>
     </div>
 
-    <div style="margin-top:18px;">
-      <div class="sub" style="margin:0 0 6px 0;"><b>팩 현재 위치</b></div>
-      <div id="pack_list"></div>
-    </div>
-
-    <div style="margin-top:18px;">
-      <div class="sub" style="margin:0 0 6px 0;"><b>팩 이동 기록</b></div>
-      <div id="move_list"></div>
-    </div>
   </div>
 
+  </div>
+  <div id="lp_save" class="hidden">
   <!-- ===================== 깃허브 저장 ===================== -->
   <div class="card no-print">
     <h2><span class="icon">☁️</span>깃허브에 저장
@@ -378,6 +398,8 @@
     <div id="gh_msg" class="sub" style="margin-top:10px;"></div>
   </div>
 
+  </div>
+  <div id="lp_car" class="hidden">
   <!-- ===================== 차량 명단 ===================== -->
   <div class="card no-print">
     <h2><span class="icon">🚌</span>노선별 차량 명단
@@ -443,10 +465,16 @@
     </div>
   </div>
 
+  </div>
     </div>
     <div class="col-right">
   <!-- ===================== 현황판 ===================== -->
   <div class="card">
+    <div class="tabs no-print">
+      <button type="button" class="tab on" id="tab_board" onclick="오른쪽탭('board')">📋 CCTV 현황판</button>
+      <button type="button" class="tab" id="tab_pack" onclick="오른쪽탭('pack')">💾 팩 현황</button>
+    </div>
+    <div id="view_board">
     <h2 class="no-print"><span class="icon">📋</span>CCTV 현황판 <span class="hint">인쇄되는 모양 그대로</span></h2>
     <div class="no-print" style="display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
       <select id="board_month" style="width:auto;" onchange="현황판그리기()"></select>
@@ -466,6 +494,17 @@
       <span><span class="chip" style="background:#eaf6ec"></span>수리 완료</span>
       <span><span class="chip" style="background:#fff"></span>이상 없음</span>
       <span>차량을 누르면 그 차의 기록을 모두 볼 수 있습니다</span>
+    </div>
+    </div>   <!-- view_board 끝 -->
+
+    <!-- ===== 팩 현황 화면 ===== -->
+    <div id="view_pack" class="hidden no-print">
+      <h2><span class="icon">💾</span>팩 현황 <span class="hint">입력하는 즉시 보입니다</span></h2>
+      <div id="pack_preview"></div>
+      <div class="sub" style="margin:0 0 6px 0;"><b>팩 현재 위치</b></div>
+      <div id="pack_list"></div>
+      <div class="sub" style="margin:14px 0 6px 0;"><b>팩 이동 기록</b></div>
+      <div id="move_list"></div>
     </div>
   </div>
 
@@ -989,6 +1028,7 @@ function 고장저장(){
 }
 
 function 한줄수정(id){
+  왼쪽메뉴('fault');   // 고치려면 입력 칸이 보여야 하므로 입력 메뉴로 이동
   const 기록 = 고장목록.find(x => x.id === id);
   if (!기록){ 알림('그 기록을 찾지 못했습니다.'); return; }
   $('f_route').value = 기록.노선 || '';
@@ -1237,48 +1277,43 @@ async function 차량보기(차량번호){
   if (!목록보기) return;
   $('f_find').value = 차량번호;
   기록그리기();
+  왼쪽메뉴('list');   // 찾은 기록이 보이도록 기록 메뉴로 이동
   $('fault_list').scrollIntoView({ behavior:'smooth', block:'center' });
 }
 
 // ===================================================================
 // 7) 팩(저장장치) 관리
 // ===================================================================
-function 팩이동(){
-  // ===== 팩 이름 규칙 (v20261218-01) =====
-// 일반 팩 : 월암_노선번호_차량번호   예) 월암_5-2_1200
-// 예비 팩 : 월암_예비1
+// ===== 팩 이름 규칙 (v20261218-01) =====
 const 팩머리 = '월암_';
-
-// (가) 저장된 값을 화면에 보여줄 '전체 이름'으로 바꿉니다
 function 팩표시이름(값){
   const 글 = String(값 == null ? '' : 값).trim();
   if (!글) return '';
-  if (글.startsWith(팩머리)) return 글;            // 이미 전체 이름이면 그대로
-  if (글.startsWith('예비')) return 팩머리 + 글;    // 예비1 → 월암_예비1
-  const 차 = 차량목록.find(x => String(x.차량번호) === 글);   // 명단에서 차량번호 찾기
-  if (차) return 팩머리 + 차.노선 + '_' + 글;        // 1200 → 월암_5-2_1200
-  return 글;                                         // 못 찾으면 그대로
+  if (글.startsWith(팩머리)) return 글;
+  if (글.startsWith('예비')) return 팩머리 + 글;
+  const 차 = 차량목록.find(x => String(x.차량번호) === 글);
+  if (차) return 팩머리 + 차.노선 + '_' + 글;
+  return 글;
 }
-
-// (나) 입력한 글자를 저장할 전체 이름으로 바꿉니다 (못 만들면 빈 글자)
 function 팩전체이름(입력){
   const 글 = String(입력 == null ? '' : 입력).trim();
   if (!글) return '';
-  // 이미 등록된 팩 중에 같은 번호가 있으면 그 이름을 그대로 씁니다 (스티커 이름 유지)
   const 있는팩 = 팩목록.find(p => {
     const 이름 = 팩표시이름(p.팩번호);
     return 이름 === 글 || 이름.endsWith('_' + 글);
   });
   if (있는팩) return 팩표시이름(있는팩.팩번호);
   const 이름 = 팩표시이름(글);
-  if (이름 === 글 && !글.startsWith(팩머리)) return '';   // 명단에 없는 번호
+  if (이름 === 글 && !글.startsWith(팩머리)) return '';
   return 이름;
 }
-  const 팩번호 = $('p_no').value.trim();
+
+function 팩이동(){
+  const 입력번호 = $('p_no').value.trim();
   const 새차량 = $('p_car').value.trim();
   const 사유 = $('p_why').value.trim();
-    if (비었나(입력번호)){ 알림('팩 번호를 적어 주세요.'); return; }
-  const 팩번호 = 팩전체이름(입력번호);   // 전체 이름으로 바꿈
+  if (비었나(입력번호)){ 알림('팩 번호를 적어 주세요.'); return; }
+  const 팩번호 = 팩전체이름(입력번호);
   if (!팩번호){ 알림('명단에 없는 번호입니다. 차량 명단에 먼저 넣거나 예비1 처럼 적어 주세요.'); return; }
 
   // 적은 값이 실제 차량번호가 아니면(= 교통안전부처럼 부서 이름이면),
@@ -1291,7 +1326,7 @@ function 팩전체이름(입력){
   const 오늘 = new Date();
   const 오늘글 = 오늘.getFullYear() + '-' + String(오늘.getMonth()+1).padStart(2,'0') + '-' + String(오늘.getDate()).padStart(2,'0');
 
-  const 기존 = 팩목록.find(p => p.팩번호 === 팩번호);
+  const 기존 = 팩목록.find(p => 팩표시이름(p.팩번호) === 팩번호);
   const 이전차량 = 기존 ? (기존.현재차량 || '') : '';
 
   if (기존) 한건고치기('팩목록', 기존.id, { 팩번호, 현재차량:새차량, 비고:기존.비고 || '' });
@@ -1314,14 +1349,56 @@ async function 팩삭제(id){
 }
 
 // 팩이 있는 곳을 글자로 : 실제 차량번호면 'OOO번 차량', 부서 이름이면 그 이름 그대로,
-// 아무것도 없으면 '사무실'로 보여줍니다.
+// 아무것도 없으면 '창고'로 보여줍니다.
 function 팩위치글자(값){
   if (!값) return '사무실';
   if (차량목록.some(x => String(x.차량번호) === String(값))) return 안전글자(값) + '번 차량';
   return '🏢 ' + 안전글자(값);
 }
 
+// 왼쪽 메뉴 바꾸기 : 'fault'(입력) / 'list'(기록) / 'pack'(팩) / 'car'(차량 명단) / 'save'(저장 설정)
+const 왼쪽메뉴이름 = ['fault','list','pack','car','save'];
+function 왼쪽메뉴(이름){
+  if (왼쪽메뉴이름.indexOf(이름) < 0) 이름 = 'fault';
+  왼쪽메뉴이름.forEach(n => {
+    $('lp_' + n).classList.toggle('hidden', n !== 이름);   // 고른 칸만 보이고 나머지는 숨김
+    $('lt_' + n).classList.toggle('on', n === 이름);       // 고른 메뉴 단추는 파란색
+  });
+  // 오른쪽 화면도 짝을 맞춰 줍니다 : 팩 관리 → 팩 현황 / 나머지 → 현황판
+  오른쪽탭(이름 === 'pack' ? 'pack' : 'board');
+  try{ localStorage.setItem('왼쪽메뉴', 이름); }catch(e){}   // 다음에 열 때 같은 메뉴로 시작
+}
+
+// 오른쪽 화면 바꾸기 : 'board'(현황판) / 'pack'(팩 현황)
+function 오른쪽탭(이름){
+  const 현황판 = (이름 !== 'pack');
+  $('view_board').classList.toggle('hidden', !현황판);
+  $('view_pack').classList.toggle('hidden', 현황판);
+  $('tab_board').classList.toggle('on', 현황판);
+  $('tab_pack').classList.toggle('on', !현황판);
+}
+
+// 지금 왼쪽에 적고 있는 팩 이동을 오른쪽에 파란 점선 상자로 미리 보여 줍니다 (저장은 안 함)
+function 팩미리보기그리기(){
+  const 칸 = $('pack_preview');
+  if (!칸) return;
+  const 입력 = $('p_no').value.trim();
+  if (!입력){ 칸.innerHTML = ''; return; }
+  const 이름 = 팩전체이름(입력);
+  if (!이름){
+    칸.innerHTML = '<div class="typing-box">⚠ 차량 명단에 없는 번호입니다</div>';
+    return;
+  }
+  const 기존 = 팩목록.find(p => 팩표시이름(p.팩번호) === 이름);
+  const 지금 = 기존 ? 팩위치글자(기존.현재차량) : '새로 등록';
+  const 갈곳 = 팩위치글자($('p_car').value.trim());
+  const 사유 = $('p_why').value.trim();
+  칸.innerHTML = '<div class="typing-box"><b>' + 안전글자(이름) + '</b> : ' + 지금 + ' → ' + 갈곳 +
+                 (사유 ? ' <span class="hint">(' + 안전글자(사유) + ')</span>' : '') + '</div>';
+}
+
 function 팩그리기(){
+  팩미리보기그리기();
   로컬저장();
   $('cnt_pack').textContent = 팩목록.length + '개';
 
@@ -1331,7 +1408,7 @@ function 팩그리기(){
     let html = '<table><tr><th>팩 번호</th><th>현재 위치</th><th></th></tr>';
     팩목록.slice().sort((a,b)=>String(a.팩번호).localeCompare(String(b.팩번호),'ko')).forEach(p => {
       const 위치 = p.현재차량 ? 팩위치글자(p.현재차량) : '<span style="color:#8089a0">사무실</span>';
-      html += `<tr><td style="font-weight:700">${안전글자(p.팩번호)}</td><td>${위치}</td>
+      html += `<tr><td style="font-weight:700">${안전글자(팩표시이름(p.팩번호))}</td><td>${위치}</td>
         <td style="text-align:right"><button class="small-btn danger" onclick="팩삭제('${p.id}')">삭제</button></td></tr>`;
     });
     $('pack_list').innerHTML = html + '</table>';
@@ -1342,7 +1419,7 @@ function 팩그리기(){
   } else {
     let html = '<table><tr><th>이동일</th><th>팩</th><th>어디서</th><th>어디로</th><th>사유</th></tr>';
     이동목록.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).forEach(m => {
-      html += `<tr><td>${안전글자(m.이동일)}</td><td style="font-weight:700">${안전글자(m.팩번호)}</td>
+      html += `<tr><td>${안전글자(m.이동일)}</td><td style="font-weight:700">${안전글자(팩표시이름(m.팩번호))}</td>
         <td>${팩위치글자(m.이전차량)}</td>
         <td>${팩위치글자(m.새차량)}</td>
         <td>${안전글자(m.사유)}</td></tr>`;
@@ -1785,6 +1862,22 @@ function 깃저장예약(){
   let 저장값 = null;
   try{ 저장값 = localStorage.getItem('한글모드'); }catch(e){}
   if (저장값 !== '0') 한글모드토글(true);
+})();
+
+// 팩 칸을 누르거나 적으면 오른쪽이 '팩 현황'으로, 고장 칸을 누르면 '현황판'으로 바뀜
+['p_no','p_car','p_why'].forEach(id => {
+  $(id).addEventListener('focus', () => 오른쪽탭('pack'));
+  $(id).addEventListener('input', () => { 오른쪽탭('pack'); 팩미리보기그리기(); });
+});
+['f_route','f_car','f_fault','f_repair','f_memo'].forEach(id => {
+  $(id).addEventListener('focus', () => 오른쪽탭('board'));
+});
+
+// 지난번에 보던 메뉴로 시작 (처음이면 '고장·수리 입력')
+(function 메뉴복원(){
+  let 저장값 = 'fault';
+  try{ 저장값 = localStorage.getItem('왼쪽메뉴') || 'fault'; }catch(e){}
+  왼쪽메뉴(저장값);
 })();
 
 // 오늘 날짜를 고장 발생일에 미리 넣어 둠
