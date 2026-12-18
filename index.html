@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261218-02
+  버전 : v20261218-03
+  (20261218-03 : 팩 이동 기록 수정·삭제(삭제해도 이력 보존) + 입력자 기록 / 수정한 쪽이 다른 컴퓨터에도 반영되게 합치기 개선)
   (20261218-02 : 왼쪽 입력 영역에 메뉴 추가 - 고장·수리 입력 / 기록 / 팩 관리 / 차량 명단 / 저장 설정)
   (20261218-01 : 팩 이름을 월암_노선_차량번호로 표시 / 창고→사무실 / 오른쪽에 팩 현황 탭과 입력 미리보기)
   (20261203-05 : 화면 간략 표시에 수리 내용도 보이게 수정)
@@ -213,6 +214,9 @@
     .board{ grid-template-columns:repeat(2,1fr); }
     .row3{ grid-template-columns:1fr; }
   }
+  /* 삭제된 이동 기록 : 회색 + 줄 긋기 */
+  tr.gone td:not(:last-child){ color:#9aa3b5; text-decoration:line-through; }
+  .who{ display:block; font-size:11px; color:var(--muted); font-weight:400; }
   /* 왼쪽 메뉴 (고장·수리 / 기록 / 팩 / 차량 / 저장) */
   .lmenu{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
   .ltab{ flex:1 1 auto; padding:10px 10px; background:#eceef5; color:#555; font-size:13.5px; font-weight:700; white-space:nowrap; }
@@ -228,7 +232,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261218-02</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261218-03</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -345,6 +349,10 @@
       현재 위치가 자동으로 바뀌고 이동 기록이 남습니다.
     </p>
 
+    <label style="margin-top:0">입력자 <span class="hint">이름 · 이 컴퓨터에 기억됩니다 · 기록에 남습니다</span></label>
+    <input type="text" id="p_by" lang="ko" placeholder="예: 홍길동"
+      autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-bottom:4px">
+
     <div class="row3">
       <div>
         <label>팩 번호</label>
@@ -363,8 +371,17 @@
           autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
     </div>
+    <div id="p_date_wrap" class="hidden">
+      <label>이동일 <span class="hint">고칠 때만 바꿀 수 있습니다</span></label>
+      <input type="date" id="p_date">
+    </div>
+    <div id="move_editbar" class="editbar hidden">
+      ✏️ <b>이동 기록을 고치는 중</b>입니다. 팩 번호는 고칠 수 없습니다(잘못 넣었으면 삭제 후 다시 입력).
+      고친 내용은 이력에 남습니다.
+      <button class="small-btn" style="margin-left:6px" onclick="이동수정취소()">수정 취소</button>
+    </div>
     <div class="btnbar">
-      <button class="btn-main" onclick="팩이동()">팩 이동 / 등록</button>
+      <button class="btn-main" id="p_save_btn" onclick="팩이동()">팩 이동 / 등록</button>
     </div>
 
   </div>
@@ -503,7 +520,12 @@
       <div id="pack_preview"></div>
       <div class="sub" style="margin:0 0 6px 0;"><b>팩 현재 위치</b></div>
       <div id="pack_list"></div>
-      <div class="sub" style="margin:14px 0 6px 0;"><b>팩 이동 기록</b></div>
+      <div class="sub" style="margin:14px 0 6px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <b>팩 이동 기록</b>
+        <label style="margin:0; font-weight:400; display:inline-flex; align-items:center; gap:5px;">
+          <input type="checkbox" id="move_showdel" style="width:auto" onchange="팩그리기()"> 삭제된 기록도 보기
+        </label>
+      </div>
       <div id="move_list"></div>
     </div>
   </div>
@@ -732,6 +754,7 @@ function 한건고치기(이름, id, 기록){
   const 바꾸기 = (목록) => 목록.map(x => x.id === id ? { id, ...기록 } : x);
   if (이름==='고장목록') 고장목록 = 바꾸기(고장목록);
   else if (이름==='팩목록') 팩목록 = 바꾸기(팩목록);
+  else if (이름==='이동목록') 이동목록 = 바꾸기(이동목록);
   로컬저장();
 }
 function 한건지우기(이름, id){
@@ -1308,13 +1331,164 @@ function 팩전체이름(입력){
   return 이름;
 }
 
+// ===== 입력자 / 이동 기록 수정·삭제 (v20261218-03) =====
+// 입력자 이름 : 한 번 적으면 이 컴퓨터가 기억합니다. 비어 있으면 저장하지 않습니다.
+function 입력자확인(){
+  const 이름 = $('p_by').value.trim();
+  if (!이름){
+    왼쪽메뉴('pack');
+    알림('입력자 이름을 먼저 적어 주세요.');
+    $('p_by').focus();
+    return '';
+  }
+  try{ localStorage.setItem('입력자', 이름); }catch(e){}
+  return 이름;
+}
+function 시각글(밀리초){
+  return 밀리초 ? new Date(밀리초).toLocaleString('ko-KR') : '시각 기록 없음';
+}
+function 위치원문(값){ return 값 ? 값 : '사무실'; }   // 이력 글에 쓰는 평범한 글자
+
+// 팩의 '현재 위치'는 삭제되지 않은 이동 기록 중 가장 마지막 것으로 다시 맞춥니다.
+// (기록을 고치거나 지웠을 때, 그리고 다른 컴퓨터 내용을 합쳤을 때 위치가 어긋나지 않게)
+function 팩현재위치다시맞추기(){
+  팩목록.slice().forEach(p => {
+    const 이름 = 팩표시이름(p.팩번호);
+    const 이동들 = 이동목록
+      .filter(m => !m.삭제됨 && 팩표시이름(m.팩번호) === 이름)
+      .sort((a,b) => String(a.이동일||'').localeCompare(String(b.이동일||'')) || (a.created||0) - (b.created||0));
+    if (이동들.length === 0) return;                       // 남은 기록이 없으면 그대로 둠
+    const 맞는곳 = 이동들[이동들.length - 1].새차량 || '';
+    if ((p.현재차량 || '') !== 맞는곳){
+      한건고치기('팩목록', p.id, { 팩번호:p.팩번호, 현재차량:맞는곳, 비고:p.비고 || '', 수정시각:Date.now() });
+    }
+  });
+}
+
+let 이동수정중 = null;   // 고치는 중인 이동 기록의 번호(id). 고치는 중이 아니면 null
+
+function 이동수정시작(id){
+  const m = 이동목록.find(x => x.id === id);
+  if (!m || m.삭제됨){ 알림('고칠 수 있는 기록이 아닙니다.'); return; }
+  왼쪽메뉴('pack');
+  이동수정중 = id;
+  $('p_no').value = 팩표시이름(m.팩번호);
+  $('p_no').readOnly = true;              // 팩 번호는 고치지 못하게 잠급니다
+  $('p_car').value = m.새차량 || '';
+  $('p_why').value = m.사유 || '';
+  $('p_date').value = m.이동일 || '';
+  $('p_date_wrap').classList.remove('hidden');
+  $('move_editbar').classList.remove('hidden');
+  $('p_save_btn').textContent = '수정 저장';
+  팩미리보기그리기();
+  알림('기록을 입력칸에 불러왔습니다. 고친 뒤 [수정 저장]을 누르세요.');
+  $('p_save_btn').scrollIntoView({ behavior:'smooth', block:'center' });
+}
+function 이동수정취소(알려줄지){
+  이동수정중 = null;
+  $('p_no').readOnly = false;
+  $('p_no').value = ''; $('p_car').value = ''; $('p_why').value = ''; $('p_date').value = '';
+  $('p_date_wrap').classList.add('hidden');
+  $('move_editbar').classList.add('hidden');
+  $('p_save_btn').textContent = '팩 이동 / 등록';
+  팩미리보기그리기();
+  if (알려줄지 !== false) 알림('수정을 취소했습니다.');
+}
+
+function 이동수정저장(){
+  const m = 이동목록.find(x => x.id === 이동수정중);
+  if (!m){ 이동수정취소(false); return; }
+  const 사람 = 입력자확인();
+  if (!사람) return;
+  const 새차량 = $('p_car').value.trim();
+  const 사유 = $('p_why').value.trim();
+  const 이동일 = $('p_date').value || m.이동일;
+
+  // 무엇이 어떻게 바뀌었는지 글로 적어 둡니다 (이력에 남을 내용)
+  const 바뀜 = [];
+  if ((m.새차량 || '') !== 새차량) 바뀜.push('어디로: ' + 위치원문(m.새차량) + ' → ' + 위치원문(새차량));
+  if ((m.사유 || '') !== 사유)     바뀜.push('사유: ' + (m.사유 || '(없음)') + ' → ' + (사유 || '(없음)'));
+  if ((m.이동일 || '') !== 이동일) 바뀜.push('이동일: ' + (m.이동일 || '-') + ' → ' + 이동일);
+  if (바뀜.length === 0){ 알림('바뀐 내용이 없습니다.'); return; }
+
+  if (새차량 && !차량목록.some(x => String(x.차량번호) === 새차량) && !부서목록.includes(새차량)){
+    부서목록.push(새차량);   // 새 부서 이름이면 추천 목록에 기억
+  }
+  const 지금 = Date.now();
+  const 고친 = Object.assign({}, m, {
+    새차량, 사유, 이동일, 수정시각: 지금,
+    수정이력: (m.수정이력 || []).concat([{ 시각:지금, 사람, 구분:'수정', 내용:바뀜.join(' / ') }])
+  });
+  delete 고친.id;
+  한건고치기('이동목록', m.id, 고친);
+  팩현재위치다시맞추기();
+  이동수정취소(false);
+  선택칸채우기();
+  팩그리기();
+  알림('수정했습니다. (이력에 남았습니다)');
+}
+
+async function 이동삭제(id){
+  const m = 이동목록.find(x => x.id === id);
+  if (!m || m.삭제됨) return;
+  const 사람 = 입력자확인();
+  if (!사람) return;
+  const 할까 = await 커스텀확인('이 이동 기록을 삭제할까요?\n' +
+    팩표시이름(m.팩번호) + ' : ' + 위치원문(m.이전차량) + ' → ' + 위치원문(m.새차량) + '\n\n' +
+    '기록은 지워지지 않고 [삭제됨]으로 남으며, 누가 언제 삭제했는지 이력에 기록됩니다.');
+  if (!할까) return;
+  const 지금 = Date.now();
+  const 고친 = Object.assign({}, m, {
+    삭제됨:true, 삭제자:사람, 삭제시각:지금, 수정시각:지금,
+    수정이력: (m.수정이력 || []).concat([{ 시각:지금, 사람, 구분:'삭제', 내용:'기록 삭제' }])
+  });
+  delete 고친.id;
+  한건고치기('이동목록', id, 고친);
+  if (이동수정중 === id) 이동수정취소(false);
+  팩현재위치다시맞추기();
+  팩그리기();
+  알림('삭제했습니다. (이력에 남았습니다)');
+}
+
+function 이동복원(id){
+  const m = 이동목록.find(x => x.id === id);
+  if (!m || !m.삭제됨) return;
+  const 사람 = 입력자확인();
+  if (!사람) return;
+  const 지금 = Date.now();
+  const 고친 = Object.assign({}, m, {
+    삭제됨:false, 수정시각:지금,
+    수정이력: (m.수정이력 || []).concat([{ 시각:지금, 사람, 구분:'복원', 내용:'삭제를 취소하고 되살림' }])
+  });
+  delete 고친.id;
+  한건고치기('이동목록', id, 고친);
+  팩현재위치다시맞추기();
+  팩그리기();
+  알림('복원했습니다. (이력에 남았습니다)');
+}
+
+async function 이동이력보기(id){
+  const m = 이동목록.find(x => x.id === id);
+  if (!m) return;
+  const 줄 = ['■ 현재 내용 (처음 입력 ' + 시각글(m.created) + ' · ' + (m.입력자 || '입력자 기록 없음') + ')' +
+              '\n   ' + 팩표시이름(m.팩번호) + ' : ' + 위치원문(m.이전차량) + ' → ' + 위치원문(m.새차량) +
+              (m.사유 ? ' (' + m.사유 + ')' : '')];
+  (m.수정이력 || []).forEach(h => {
+    줄.push('■ ' + h.구분 + ' ' + 시각글(h.시각) + ' · ' + h.사람 + '\n   ' + h.내용);
+  });
+  await 커스텀확인('이동 기록 이력\n\n' + 줄.join('\n\n'));
+}
+
 function 팩이동(){
+  if (이동수정중){ 이동수정저장(); return; }   // 고치는 중이면 '수정 저장'으로 처리
   const 입력번호 = $('p_no').value.trim();
   const 새차량 = $('p_car').value.trim();
   const 사유 = $('p_why').value.trim();
   if (비었나(입력번호)){ 알림('팩 번호를 적어 주세요.'); return; }
   const 팩번호 = 팩전체이름(입력번호);
   if (!팩번호){ 알림('명단에 없는 번호입니다. 차량 명단에 먼저 넣거나 예비1 처럼 적어 주세요.'); return; }
+  const 입력자 = 입력자확인();
+  if (!입력자) return;
 
   // 적은 값이 실제 차량번호가 아니면(= 교통안전부처럼 부서 이름이면),
   // 다음에 또 쉽게 고를 수 있도록 '부서 목록'에 기억해 둡니다.
@@ -1329,10 +1503,10 @@ function 팩이동(){
   const 기존 = 팩목록.find(p => 팩표시이름(p.팩번호) === 팩번호);
   const 이전차량 = 기존 ? (기존.현재차량 || '') : '';
 
-  if (기존) 한건고치기('팩목록', 기존.id, { 팩번호, 현재차량:새차량, 비고:기존.비고 || '' });
-  else 한건저장('팩목록', { 팩번호, 현재차량:새차량, 비고:'' });
+  if (기존) 한건고치기('팩목록', 기존.id, { 팩번호, 현재차량:새차량, 비고:기존.비고 || '', 수정시각:Date.now() });
+  else 한건저장('팩목록', { 팩번호, 현재차량:새차량, 비고:'', 수정시각:Date.now() });
 
-  한건저장('이동목록', { 팩번호, 이전차량, 새차량, 이동일:오늘글, 사유, created:Date.now() });
+  한건저장('이동목록', { 팩번호, 이전차량, 새차량, 이동일:오늘글, 사유, 입력자, created:Date.now() });
 
   $('p_no').value = ''; $('p_why').value = ''; $('p_car').value = '';
   선택칸채우기();   // 새로 적은 부서명이 다음부터 추천 목록에 뜨도록
@@ -1385,6 +1559,10 @@ function 팩미리보기그리기(){
   const 입력 = $('p_no').value.trim();
   if (!입력){ 칸.innerHTML = ''; return; }
   const 이름 = 팩전체이름(입력);
+  if (이동수정중){
+    칸.innerHTML = '<div class="typing-box">✏️ <b>' + 안전글자(이름) + '</b> 이동 기록을 고치는 중 → ' + 팩위치글자($('p_car').value.trim()) + '</div>';
+    return;
+  }
   if (!이름){
     칸.innerHTML = '<div class="typing-box">⚠ 차량 명단에 없는 번호입니다</div>';
     return;
@@ -1414,15 +1592,29 @@ function 팩그리기(){
     $('pack_list').innerHTML = html + '</table>';
   }
 
-  if (이동목록.length === 0){
+  // 이동 기록 표 (삭제된 기록은 기본으로 숨김, 아래 체크하면 줄 그어 보임)
+  const 삭제도보기 = $('move_showdel') && $('move_showdel').checked;
+  let 보일기록 = 이동목록.slice().sort((a,b)=>(b.created||0)-(a.created||0));
+  if (!삭제도보기) 보일기록 = 보일기록.filter(m => !m.삭제됨);
+  if (보일기록.length === 0){
     $('move_list').innerHTML = '<p class="sub">아직 이동 기록이 없습니다.</p>';
   } else {
-    let html = '<table><tr><th>이동일</th><th>팩</th><th>어디서</th><th>어디로</th><th>사유</th></tr>';
-    이동목록.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).forEach(m => {
-      html += `<tr><td>${안전글자(m.이동일)}</td><td style="font-weight:700">${안전글자(팩표시이름(m.팩번호))}</td>
-        <td>${팩위치글자(m.이전차량)}</td>
-        <td>${팩위치글자(m.새차량)}</td>
-        <td>${안전글자(m.사유)}</td></tr>`;
+    let html = '<table><tr><th>이동일 · 입력자</th><th>팩</th><th>어디서 → 어디로</th><th>사유</th><th></th></tr>';
+    보일기록.slice(0,50).forEach(m => {
+      const 고친적있음 = (m.수정이력 || []).some(h => h.구분 === '수정');
+      const 이력단추 = (m.수정이력 || []).length
+        ? `<button class="small-btn" onclick="이동이력보기('${m.id}')">이력</button>` : '';
+      const 단추 = m.삭제됨
+        ? `<button class="small-btn go" onclick="이동복원('${m.id}')">복원</button> ${이력단추}`
+        : `<button class="small-btn" onclick="이동수정시작('${m.id}')">수정</button>
+           <button class="small-btn danger" onclick="이동삭제('${m.id}')">삭제</button> ${이력단추}`;
+      html += `<tr class="${m.삭제됨 ? 'gone' : ''}">
+        <td>${안전글자(m.이동일)}${고친적있음 ? ' <span class="hint">(수정됨)</span>' : ''}
+          <span class="who">${안전글자(m.입력자 || '입력자 미기록')}${m.삭제됨 ? ' · 삭제: ' + 안전글자(m.삭제자 || '') : ''}</span></td>
+        <td style="font-weight:700">${안전글자(팩표시이름(m.팩번호))}</td>
+        <td>${팩위치글자(m.이전차량)} → ${팩위치글자(m.새차량)}</td>
+        <td>${안전글자(m.사유)}</td>
+        <td style="white-space:nowrap">${단추}</td></tr>`;
     });
     $('move_list').innerHTML = html + '</table>';
   }
@@ -1795,7 +1987,13 @@ async function 깃저장(다시해봄){
    같은 기록(번호가 같은 것)은 이쪽 것을 쓰고,
    저쪽에만 있는 기록은 가져옵니다. 이렇게 하면 어느 쪽 내용도 사라지지 않습니다. */
 function 목록합치기(이쪽, 저쪽){
-  const 합 = 이쪽.slice();
+  // 같은 기록(번호가 같은 것)이 양쪽에 있으면 '나중에 고친 쪽'(수정시각이 큰 쪽)을 씁니다.
+  // 수정시각이 없는 옛 기록은 예전처럼 이쪽 것을 씁니다.
+  const 저쪽찾기 = new Map((저쪽 || []).map(x => [String(x.id), x]));
+  const 합 = 이쪽.map(x => {
+    const 상대 = 저쪽찾기.get(String(x.id));
+    return (상대 && (상대.수정시각 || 0) > (x.수정시각 || 0)) ? 상대 : x;
+  });
   const 있는번호 = new Set(이쪽.map(x => String(x.id)));
   (저쪽 || []).forEach(x => { if (!있는번호.has(String(x.id))) 합.push(x); });
   return 합;
@@ -1808,6 +2006,7 @@ function 저쪽것합치기(저쪽자료){
   이동목록 = 목록합치기(이동목록, 저쪽자료.이동목록).sort((a,b)=>(b.created||0)-(a.created||0));
   차량변동 = 목록합치기(차량변동, 저쪽자료.차량변동).sort((a,b)=>(b.created||0)-(a.created||0));
   부서목록 = 부서합치기(부서목록, 저쪽자료.부서목록);
+  팩현재위치다시맞추기();   // 합친 이동 기록을 기준으로 팩 현재 위치를 다시 계산
   선택칸채우기(); 명단그리기(); 기록그리기(); 팩그리기(); 현황판그리기();
 }
 
@@ -1849,7 +2048,7 @@ function 깃저장예약(){
 });
 
 // 한글 입력 처리 붙이기 (글자 칸에만, 숫자 칸에는 붙이지 않음)
-['f_fault','f_repair','f_memo','f_find','p_no','p_why'].forEach(id => {
+['f_fault','f_repair','f_memo','f_find','p_by','p_no','p_why'].forEach(id => {
   const 칸 = $(id);
   if (!칸) return;
   칸.addEventListener('input', 한글입력처리);
@@ -1865,13 +2064,18 @@ function 깃저장예약(){
 })();
 
 // 팩 칸을 누르거나 적으면 오른쪽이 '팩 현황'으로, 고장 칸을 누르면 '현황판'으로 바뀜
-['p_no','p_car','p_why'].forEach(id => {
+['p_by','p_no','p_car','p_why'].forEach(id => {
   $(id).addEventListener('focus', () => 오른쪽탭('pack'));
   $(id).addEventListener('input', () => { 오른쪽탭('pack'); 팩미리보기그리기(); });
 });
 ['f_route','f_car','f_fault','f_repair','f_memo'].forEach(id => {
   $(id).addEventListener('focus', () => 오른쪽탭('board'));
 });
+
+// 지난번에 적은 입력자 이름을 불러옴
+(function 입력자복원(){
+  try{ $('p_by').value = localStorage.getItem('입력자') || ''; }catch(e){}
+})();
 
 // 지난번에 보던 메뉴로 시작 (처음이면 '고장·수리 입력')
 (function 메뉴복원(){
