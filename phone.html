@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261217-01
+  기사 전화번호 검색   버전 : 20261224-01
+
+  [20261224-01 에서 바뀐 것]
+  - [번호 입력] 칸에 기사명 칸을 추가했습니다. 이름을 적으면 그 기사가 골라집니다. (새 기사는 만들지 않습니다)
   이 파일에는 전화번호가 들어 있지 않습니다.
   자료는 비공개 저장소의 data/drivers.json 에만 저장하고, 이 컴퓨터에는 남기지 않습니다.
 
@@ -50,7 +53,7 @@ button.sub{background:#8892a6}
 <body>
 <div class="wrap">
   <header>
-    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261217-01</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
+    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261224-01</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
     <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
     <!-- 무엇으로 찾을지 고르기 -->
     <div style="margin-top:10px;text-align:center">
@@ -66,6 +69,9 @@ button.sub{background:#8892a6}
   <!-- 한 사람의 전화번호·차번호 고치기 (결과 카드의 [번호 입력] 단추나 아래 목록의 이름을 누르면 열림) -->
   <details id="form">
     <summary id="formTitle">✏️ 번호 입력 (아래 목록이나 검색 결과에서 기사를 고르세요)</summary>
+    <!-- 기사명 : 글자를 치면 명단에 있는 이름이 아래로 펼쳐집니다 -->
+    <input class="set" id="n_name" list="n_names" placeholder="기사명 (명단에 있는 이름)" autocomplete="off">
+    <datalist id="n_names"></datalist>
     <input class="set" id="n_phone" inputmode="tel" placeholder="전화번호 (예: 01012345678)">
     <input class="set" id="n_car" placeholder="차번호 (없으면 비워 두세요)">
     <button id="save">저장</button>
@@ -153,6 +159,9 @@ function search(){
 
 // [번호 입력이 필요한 기사] 목록 : 전화번호나 차번호가 비어 있는 기사
 function 할일그리기(){
+  // 기사명 칸에서 펼쳐 볼 이름 목록 만들기
+  $('n_names').innerHTML = drivers.filter(d => !기사아님.includes(d.route))
+    .map(d => `<option value="${safe(d.name)}">${safe(d.route)}</option>`).join('');
   const 목록 = drivers.filter(d => !기사아님.includes(d.route) && (!digits(d.phone) || !String(d.car || '').trim()));
   $('todoTitle').textContent = '📝 번호 입력이 필요한 기사 (' + 목록.length + '명)';
   $('todoList').innerHTML = 목록.map(d => {
@@ -190,13 +199,16 @@ function 고치기시작(이름){
   const d = drivers.find(x => x.name === 이름);
   if (!d) return;
   editing = d.name;
+  $('n_name').value = d.name;
   $('n_phone').value = d.phone || ''; $('n_car').value = d.car || '';
   $('formTitle').textContent = '✏️ ' + d.name + ' (' + d.route + ') 번호 입력/수정';
   $('form').open = true; $('form').scrollIntoView({ behavior:'smooth' }); $('n_phone').focus();
 }
+let 자동채움 = { n_phone:'', n_car:'' };                      // 이름을 골라서 저절로 채워진 값
 function 고치기끝(){
   editing = '';
-  $('n_phone').value = ''; $('n_car').value = '';
+  $('n_name').value = ''; $('n_phone').value = ''; $('n_car').value = '';
+  자동채움 = { n_phone:'', n_car:'' };
   $('formTitle').textContent = '✏️ 번호 입력 (아래 목록이나 검색 결과에서 기사를 고르세요)';
   $('form').open = false;
 }
@@ -205,7 +217,7 @@ $('todoList').addEventListener('click', e => { const b = e.target.closest('.chip
 $('cancel').onclick = 고치기끝;
 
 // 입력칸에서 엔터를 치면 다음 칸으로, 차번호 칸에서 치면 저장
-const fields = ['n_phone','n_car'];
+const fields = ['n_name','n_phone','n_car'];
 let pressed = '';                                             // 엔터를 누르기 시작한 칸
 fields.forEach((id, i) => {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') pressed = id; });
@@ -377,12 +389,28 @@ function 한글입력처리(e){
     try{ 칸.setSelectionRange(새값.length, 새값.length); }catch(err){}
   }
 }
-['qname','n_car'].forEach(id => {                              // 이름 찾기 칸과 차번호 칸 : 영어 자판이어도 한글로
+['qname','n_name','n_car'].forEach(id => {                              // 이름 찾기 칸과 차번호 칸 : 영어 자판이어도 한글로
   $(id).setAttribute('lang', 'ko');
   $(id).addEventListener('input', 한글입력처리);
   $(id).addEventListener('focus', () => 상태초기화($(id)));
   $(id).addEventListener('blur',  () => 상태초기화($(id)));
 });
+// ===== 기사명 칸 : 이름이 명단과 똑같아지면 그 기사를 고른 것으로 봅니다 =====
+// (위의 '한글 바꿔 주기'가 먼저 끝난 뒤에 확인하도록 맨 아래에 둡니다)
+$('n_name').addEventListener('input', () => {
+  const 이름 = $('n_name').value.trim();
+  // 앞서 고른 기사 때문에 저절로 채워진 값은 지웁니다 (직접 친 값은 그대로 둡니다)
+  Object.keys(자동채움).forEach(id => { if (자동채움[id] && $(id).value === 자동채움[id]) $(id).value = ''; });
+  자동채움 = { n_phone:'', n_car:'' };
+  const d = drivers.find(x => x.name === 이름);
+  editing = d ? d.name : '';
+  $('formTitle').textContent = d ? '✏️ ' + d.name + ' (' + d.route + ') 번호 입력/수정'
+    : '✏️ 번호 입력 (기사명을 적거나 아래 목록에서 고르세요)';
+  if (!d) return;
+  if (!$('n_phone').value) $('n_phone').value = 자동채움.n_phone = d.phone || '';
+  if (!$('n_car').value)   $('n_car').value   = 자동채움.n_car   = d.car || '';
+});
+
 load();
 </script>
 </body>
