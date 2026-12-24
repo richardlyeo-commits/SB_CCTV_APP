@@ -2,7 +2,9 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261221-01
+  버전 : v20261224-02
+  (20261224-02 : 위쪽 예비팩 칸을 눌러도 상세 창 / 이동 내역을 날짜별로 묶어 표시)
+  (20261224-01 : 팩 현재 위치를 드롭다운으로 바꿈 · 팩을 고르면 상세 창 / 같은 이름은 한 번만 표시)
   (20261221-01 : 팩 현황판 - 차량별 한 줄·4가지 색·예비팩 칸·누르면 분 단위 상세·[교체 시작]/[복귀] 단추 / 예비팩을 장소로 적는 실수 막기)
   (20261218-03 : 팩 이동 기록 수정·삭제(삭제해도 이력 보존) + 입력자 기록 / 수정한 쪽이 다른 컴퓨터에도 반영되게 합치기 개선)
   (20261218-02 : 왼쪽 입력 영역에 메뉴 추가 - 고장·수리 입력 / 기록 / 팩 관리 / 차량 명단 / 저장 설정)
@@ -267,7 +269,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261221-01</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261224-02</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -1561,10 +1563,44 @@ function 팩이동(){
   알림(기존 ? (팩번호 + ' 팩을 옮겼습니다.') : (팩번호 + ' 팩을 새로 등록했습니다.'));
 }
 
-async function 팩삭제(id){
-  const 할까 = await 커스텀확인('이 팩을 목록에서 지울까요?\n이동 기록은 그대로 남습니다.');
+// 드롭다운에서 팩 하나를 고르면 뜨는 상세 창
+function 팩열기(이름){
+  if (!이름) return;                               // 맨 윗줄(안내 글)을 고르면 아무것도 안 함
+  const 팩 = 팩목록.find(p => 팩표시이름(p.팩번호) === 이름);   // 한 번도 안 옮긴 팩은 없을 수 있음
+  // 이 팩의 이동 기록만 골라, 이동 날짜가 최근인 것부터 정렬 (삭제한 기록은 빼고)
+  const 날 = m => m.이동일 || 날짜글(m.created || 0);
+  const 기록들 = 이동목록.filter(m => !m.삭제됨 && 팩표시이름(m.팩번호) === 이름)
+    .sort((a,b) => String(날(b)).localeCompare(String(날(a))) || (b.created||0) - (a.created||0));
+  let 연혁 = '', 앞날짜 = '';
+  기록들.forEach(m => {
+    if (날(m) !== 앞날짜){                          // 날짜가 바뀔 때만 날짜 제목을 한 번 넣음
+      앞날짜 = 날(m);
+      연혁 += '<div style="margin-top:10px;font-weight:700">📅 ' + 안전글자(앞날짜) + '</div>';
+    }
+    연혁 += '<div class="pbev">' + 안전글자(위치짧(m.이전차량) + ' → ' + 위치짧(m.새차량)) +
+      (m.사유 ? ' <span class="hint">(' + 안전글자(m.사유) + ')</span>' : '') +
+      '<br><span class="hint">입력 ' + 안전글자(분글(m.created || 0)) + ' · ' +
+      안전글자(m.입력자 || '입력자 미기록') + '</span></div>';
+  });
+  if (!연혁) 연혁 = '<div class="hint">이 팩의 이동 기록이 없습니다.</div>';
+  $('pb_sheet_box').innerHTML =
+    '<h3>💾 ' + 안전글자(이름) + '</h3>' +
+    '<div style="font-size:14px">현재 위치 : <b>' + 안전글자(위치원문(팩 ? 팩.현재차량 : 기본위치(이름))) + '</b></div>' +
+    '<div style="margin-top:8px"><b style="font-size:13px">이동 내역 (분 단위 입력 시각) ' + 기록들.length + '건</b></div>' +
+    연혁 +
+    '<div class="btnbar"><button class="btn-reset" onclick="팩시트닫기()">닫기</button>' +
+    '<button class="small-btn danger" id="pb_del">이 팩 삭제</button></div>';
+  if (팩) $('pb_del').onclick = () => 팩이름삭제(이름);
+  else $('pb_del').remove();                       // 목록에 없는 팩은 지울 것도 없음
+  $('pb_sheet').classList.remove('hidden');
+}
+
+// 같은 이름으로 적힌 팩을 목록에서 지움 (이동 기록은 남음)
+async function 팩이름삭제(이름){
+  팩시트닫기();
+  const 할까 = await 커스텀확인(이름 + ' 팩을 목록에서 지울까요?\n이동 기록은 그대로 남습니다.\n다른 컴퓨터에 옛 자료가 있으면 다시 나타날 수 있습니다.');
   if (!할까) return;
-  한건지우기('팩목록', id);
+  팩목록.filter(p => 팩표시이름(p.팩번호) === 이름).forEach(p => 한건지우기('팩목록', p.id));
   팩그리기();
   알림('지웠습니다.');
 }
@@ -1629,15 +1665,20 @@ function 팩그리기(){
   $('cnt_pack').textContent = 팩목록.length + '개';
 
   if (팩목록.length === 0){
+    $('pack_list').dataset.html = '';
     $('pack_list').innerHTML = '<p class="sub">아직 등록된 팩이 없습니다. 위에서 팩 번호를 적고 [팩 이동 / 등록]을 누르면 등록됩니다.</p>';
   } else {
-    let html = '<table><tr><th>팩 번호</th><th>현재 위치</th><th></th></tr>';
-    팩목록.slice().sort((a,b)=>String(a.팩번호).localeCompare(String(b.팩번호),'ko')).forEach(p => {
-      const 위치 = p.현재차량 ? 팩위치글자(p.현재차량) : '<span style="color:#8089a0">사무실</span>';
-      html += `<tr><td style="font-weight:700">${안전글자(팩표시이름(p.팩번호))}</td><td>${위치}</td>
-        <td style="text-align:right"><button class="small-btn danger" onclick="팩삭제('${p.id}')">삭제</button></td></tr>`;
-    });
-    $('pack_list').innerHTML = html + '</table>';
+    // 드롭다운(눌러야 펼쳐지는 목록)으로 보여 줍니다. 같은 이름의 팩은 한 번만 넣습니다.
+    const 한번씩 = new Map();                       // 팩 이름 → 팩 정보
+    팩목록.forEach(p => { const n = 팩표시이름(p.팩번호); if (!한번씩.has(n)) 한번씩.set(n, p); });
+    const 이름들 = [...한번씩.keys()].sort((a,b) => a.localeCompare(b,'ko',{numeric:true}));
+    const html = '<select id="pack_pick" onchange="팩열기(this.value); this.value=\'\';">' +
+      '<option value="">▼ 팩을 골라 상세 보기 (' + 이름들.length + '개)</option>' +
+      이름들.map(n => '<option value="' + 안전글자(n) + '">' + 안전글자(n) + ' — ' +
+        안전글자(위치원문(한번씩.get(n).현재차량)) + '</option>').join('') + '</select>';
+    // 내용이 달라졌을 때만 다시 그립니다 (자동 새로고침 때 펼친 목록이 닫히지 않도록)
+    if ($('pack_list').dataset.html !== html){ $('pack_list').innerHTML = html; $('pack_list').dataset.html = html; }
+    $('cnt_pack').textContent = 이름들.length + '개';
   }
 
   // 이동 기록 표 (삭제된 기록은 기본으로 숨김, 아래 체크하면 줄 그어 보임)
@@ -1801,13 +1842,19 @@ function 팩현황판그리기(){
     const 곳 = 계.위치.get(n) || '';
     const 쓰는중 = 차량번호인가(곳);
     if (!쓰는중) 대기++;
-    칩 += '<span class="sp' + (쓰는중 ? ' use' : '') + '">' + 안전글자(짧은팩(n)) + ' : ' +
+    칩 += '<span class="sp' + (쓰는중 ? ' use' : '') + '" data-pack="' + 안전글자(n) + '" style="cursor:pointer" title="눌러서 이동 내역 보기">' + 안전글자(짧은팩(n)) + ' : ' +
           안전글자(쓰는중 ? 곳 + '번 차에 꽂힘' : '대기 (' + 위치짧(곳) + ')') + '</span>';
   });
   $('pb_spare').className = 'pbspare' + (대기 === 0 ? ' warn' : '');
   $('pb_spare').innerHTML = '<b>예비팩</b> ' + 예비들.length + '개 중 대기 ' + 대기 + '개' +
     (대기 === 0 ? ' <b style="color:#b42318">⚠ 예비팩 부족 — 남은 예비팩이 없습니다</b>' : '') + '<br>' + 칩;
 }
+
+// 예비팩 칸을 누르면 그 팩의 상세 창
+document.addEventListener('click', function(e){
+  const 칸 = e.target.closest ? e.target.closest('#pb_spare .sp') : null;
+  if (칸) 팩열기(칸.dataset.pack);
+});
 
 // 차량 줄을 누르면 상세 창 (한 곳에서 모든 줄의 클릭을 받음)
 document.addEventListener('click', function(e){
