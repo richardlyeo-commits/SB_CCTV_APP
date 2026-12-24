@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261224-02
+  버전 : v20261224-03
+  (20261224-03 : 팩 이동 기록도 드롭다운처럼 눌러야 펼쳐지게 바꿈)
   (20261224-02 : 위쪽 예비팩 칸을 눌러도 상세 창 / 이동 내역을 날짜별로 묶어 표시)
   (20261224-01 : 팩 현재 위치를 드롭다운으로 바꿈 · 팩을 고르면 상세 창 / 같은 이름은 한 번만 표시)
   (20261221-01 : 팩 현황판 - 차량별 한 줄·4가지 색·예비팩 칸·누르면 분 단위 상세·[교체 시작]/[복귀] 단추 / 예비팩을 장소로 적는 실수 막기)
@@ -269,7 +270,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261224-02</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261224-03</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -562,13 +563,16 @@
       <div id="pb_board"></div>
       <div class="sub" style="margin:0 0 6px 0;"><b>팩 현재 위치</b></div>
       <div id="pack_list"></div>
-      <div class="sub" style="margin:14px 0 6px 0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-        <b>팩 이동 기록</b>
-        <label style="margin:0; font-weight:400; display:inline-flex; align-items:center; gap:5px;">
+      <!-- details : 제목(summary)을 누르면 펼쳐지고, 다시 누르면 접힙니다 -->
+      <details id="move_box" style="margin-top:14px">
+        <summary style="cursor:pointer; padding:10px 12px; border:1.5px solid #cdd3e4; border-radius:10px; font-weight:700">
+          팩 이동 기록 (이동 경로) 보기 <span class="hint" id="move_cnt"></span>
+        </summary>
+        <label style="margin:8px 0; font-weight:400; display:flex; align-items:center; gap:5px; justify-content:flex-end">
           <input type="checkbox" id="move_showdel" style="width:auto" onchange="팩그리기()"> 삭제된 기록도 보기
         </label>
-      </div>
-      <div id="move_list"></div>
+        <div id="move_list"></div>
+      </details>
     </div>
   </div>
 
@@ -1685,6 +1689,7 @@ function 팩그리기(){
   const 삭제도보기 = $('move_showdel') && $('move_showdel').checked;
   let 보일기록 = 이동목록.slice().sort((a,b)=>(b.created||0)-(a.created||0));
   if (!삭제도보기) 보일기록 = 보일기록.filter(m => !m.삭제됨);
+  $('move_cnt').textContent = 보일기록.length + '건';   // 접혀 있어도 몇 건인지 보이게
   if (보일기록.length === 0){
     $('move_list').innerHTML = '<p class="sub">아직 이동 기록이 없습니다.</p>';
   } else {
