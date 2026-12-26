@@ -1,5 +1,5 @@
 /* ===================================================================
-   월암영업소 업무 - 화면 맨 위 '메뉴 줄'   버전 : 20261226-04
+   월암영업소 업무 - 화면 맨 위 '메뉴 줄'   버전 : 20261226-05
    각 앱 파일은 이 파일을 불러오는 한 줄만 가지고 있습니다.
    메뉴를 바꾸려면 이 파일(과 main.html)만 고치면 됩니다.
    =================================================================== */
@@ -33,8 +33,9 @@
   (저장.items || []).forEach(s => {
     const m = 기본메뉴.find(x => x.id === s.id);
     if (m) 목록.push({ ...m, name:s.name || m.name, mine:!!s.mine });
+    else if (/^https?:\/\//i.test(s.url || '')) 목록.push({ id:s.id, name:s.name, url:s.url, mine:!!s.mine });  // 메인에서 추가한 웹
   });
-  기본메뉴.forEach(m => { if (!목록.some(x => x.id === m.id)) 목록.push(m); });
+  기본메뉴.forEach(m => { if (!(저장.removed || []).includes(m.id) && !목록.some(x => x.id === m.id)) 목록.push(m); });   // 삭제한 것은 뺌
 
   // 5. 입력하던 칸을 기억해 두었다가, 다른 메뉴로 갈 때 한 번 물어보기
   const 만진칸 = new Set();
@@ -55,10 +56,11 @@
     '#sbnav a.now{background:#ffd23f}' +
     '#sbnav img{width:22px;height:22px;margin:0}' +
     // 좁은 휴대폰에서는 아이콘 아래에 글씨를 두어 한 줄로
-    '@media (max-width:600px){#sbnav{flex-wrap:nowrap;gap:4px;padding:6px}#sbnav a{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;font-size:12px;text-align:center;word-break:keep-all}}' +
+    '@media (max-width:600px){#sbnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px}#sbnav a{min-width:0;overflow-wrap:anywhere;flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;font-size:12px;text-align:center;word-break:keep-all}}' +
     '@media print{#sbnav{display:none !important}}';          // 인쇄할 때는 안 나옴
   document.head.appendChild(style);
 
+  const 새아이콘 = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#46536e"/><g fill="none" stroke="#fff" stroke-width="2.2"><circle cx="16" cy="16" r="9"/><path d="M7 16h18M16 7c-6 6-6 12 0 18M16 7c6 6 6 12 0 18"/></g></svg>');
   const nav = document.createElement('div');
   nav.id = 'sbnav';
   function 단추(글, 그림, 주소, 지금화면){
@@ -75,7 +77,7 @@
   단추('메인', 아이콘.home, BASE + 'SB_CCTV_APP/main.html', false);
   목록.forEach(m => {
     if (m.mine && 저장.owner !== true && m !== 현재 && m.id !== (현재 && 현재.id)) return;   // 직원 화면에서는 숨김
-    단추(m.name, 아이콘[m.id], BASE + m.path.slice(1), !!현재 && m.id === 현재.id);
+    단추(m.name, 아이콘[m.id] || 새아이콘, m.url || BASE + m.path.slice(1), !!현재 && m.id === 현재.id);
   });
   document.body.prepend(nav);
 })();
