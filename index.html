@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261224-04
+  버전 : v20261226-01
+  (20261226-01 : 화면 맨 위에 다른 메뉴로 가는 메뉴 줄과 탭 아이콘 추가)
   (20261224-04 : 차량 상세 창에서 팩 이동 직접 기록 / 보낼 곳 새로 입력·저장·비슷한 이름 추천)
   (20261224-03 : 팩 이동 기록도 드롭다운처럼 눌러야 펼쳐지게 바꿈)
   (20261224-02 : 위쪽 예비팩 칸을 눌러도 상세 창 / 이동 내역을 날짜별로 묶어 표시)
@@ -30,6 +31,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!-- 화면 맨 위 메뉴 줄과 탭 아이콘 (v20261226-01) -->
+<script src="https://richardlyeo-commits.github.io/SB_CCTV_APP/menu.js" defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23f59e0b%27/%3E%3Ctext%20x%3D%2732%27%20y%3D%2747%27%20font-size%3D%2738%27%20text-anchor%3D%27middle%27%3E%F0%9F%93%B9%3C/text%3E%3C/svg%3E">
 <title>영업소 CCTV 관리</title>
@@ -271,7 +274,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261224-04</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261226-01</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
