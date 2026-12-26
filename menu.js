@@ -1,5 +1,5 @@
 /* ===================================================================
-   월암영업소 업무 - 화면 맨 위 '메뉴 줄'   버전 : 20261226-05
+   월암영업소 업무 - 화면 맨 위 '메뉴 줄'   버전 : 20261226-06
    각 앱 파일은 이 파일을 불러오는 한 줄만 가지고 있습니다.
    메뉴를 바꾸려면 이 파일(과 main.html)만 고치면 됩니다.
    =================================================================== */
@@ -7,10 +7,9 @@
   const BASE = 'https://richardlyeo-commits.github.io/';
   // 1. 메뉴 목록 (main.html 의 목록과 같은 id 를 씁니다)
   const 기본메뉴 = [
-    { id:'phone', name:'기사 전화 검색',   path:'/SB_CCTV_APP/phone.html', mine:false },
+    { id:'phone', name:'기사 전화 검색',   path:'/SB_CCTV_APP/phone.html'},
     { id:'list',  name:'기사 입력·명단',   path:'/SB_DRIVER_APP/',         mine:false },
-    { id:'cam',   name:'CCTV 관리',        path:'/SB_CCTV_APP/',           mine:false },
-    { id:'cal',   name:'공휴일 근무 분석', path:'/SB_HOLIDAY_APP/',        mine:true  }
+    { id:'cam',   name:'CCTV 관리',        path:'/SB_CCTV_APP/',           mine:false }
   ];
   const 아이콘 = {"home": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2314213d%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2011l8-7%208%207M6%2010v10h12V10M10%2020v-6h4v6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "phone": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%230b5cad%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%204h4l2%205-3%202c1%203%203%205%205%206l2-3%205%202v4c0%201-1%201-2%201C10%2021%203%2014%203%206c0-1%201-2%202-2z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "list": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%231f6f43%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204h6v3H9zM9%205H5v16h14V5h-4M8%2012h8M8%2016h8%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cal": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%236b3fa0%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16v15H4zM4%2011h16M8%203v5M16%203v5M8%2016l3%202%205-4%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cam": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%239a4a00%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h12v10H3zM15%2011l6-4v10l-6-4z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"};
 
@@ -19,21 +18,22 @@
   const 현재 = 기본메뉴.find(m => m.path.toLowerCase() === 지금);
 
   // 3. 인터넷 탭에 보이는 아이콘 달기
-  if (현재) {
+  const 탭그림 = 현재 ? 현재.id : (지금 === '/sb_holiday_app/' ? 'cal' : '');
+  if (탭그림) {
     document.querySelectorAll('link[rel~="icon"]').forEach(x => x.remove());   // 예전 탭 아이콘은 치움
     const tab = document.createElement('link');
-    tab.rel = 'icon'; tab.href = 아이콘[현재.id];
+    tab.rel = 'icon'; tab.href = 아이콘[탭그림];
     document.head.appendChild(tab);
   }
 
-  // 4. 메인 화면에서 정한 이름·순서·'나만 보기'를 그대로 읽기
+  // 4. 메인 화면에서 정한 추가·삭제·이름·순서를 그대로 읽기
   let 저장 = {};
   try { 저장 = JSON.parse(localStorage.getItem('sb_main_menu')) || {}; } catch(e) {}
   const 목록 = [];
   (저장.items || []).forEach(s => {
     const m = 기본메뉴.find(x => x.id === s.id);
-    if (m) 목록.push({ ...m, name:s.name || m.name, mine:!!s.mine });
-    else if (/^https?:\/\//i.test(s.url || '')) 목록.push({ id:s.id, name:s.name, url:s.url, mine:!!s.mine });  // 메인에서 추가한 웹
+    if (m) 목록.push({ ...m, name:s.name || m.name });
+    else if (/^https?:\/\//i.test(s.url || '')) 목록.push({ id:s.id, name:s.name, url:s.url });  // 메인에서 추가한 웹
   });
   기본메뉴.forEach(m => { if (!(저장.removed || []).includes(m.id) && !목록.some(x => x.id === m.id)) 목록.push(m); });   // 삭제한 것은 뺌
 
@@ -76,7 +76,6 @@
   }
   단추('메인', 아이콘.home, BASE + 'SB_CCTV_APP/main.html', false);
   목록.forEach(m => {
-    if (m.mine && 저장.owner !== true && m !== 현재 && m.id !== (현재 && 현재.id)) return;   // 직원 화면에서는 숨김
     단추(m.name, 아이콘[m.id] || 새아이콘, m.url || BASE + m.path.slice(1), !!현재 && m.id === 현재.id);
   });
   document.body.prepend(nav);

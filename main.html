@@ -21,13 +21,11 @@ a.row{display:flex;align-items:center;gap:14px;text-decoration:none;color:inheri
 .card img{width:48px;height:48px;flex:none}
 .name{display:block;font-size:20px;font-weight:700}
 .desc{display:block;font-size:15px;color:#46536e}
-.badge{margin-top:8px;font-size:14px;font-weight:700;color:#6b3fa0}
 button{font-family:inherit;font-size:17px;font-weight:700;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid #14213d;background:#fff;color:#14213d;cursor:pointer}
 #editBtn{background:#ffd23f;border-color:#ffd23f}
 .line{display:flex;align-items:center;gap:10px;margin-top:6px}
 .line input[type=text]{flex:1;min-width:0;min-height:44px;font-family:inherit;font-size:17px;font-weight:700;border:2px solid #14213d;border-radius:8px;padding:0 10px}
-.line label{flex:1;display:flex;align-items:center;gap:8px;min-height:44px}
-.line input[type=checkbox]{width:22px;height:22px}
+.line button{flex:1}
 .del{color:#a01818;border-color:#a01818}
 #addBox{background:#fff;border:2px dashed #14213d;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
 #addBox[hidden]{display:none}
@@ -40,7 +38,7 @@ footer{padding:8px 16px 32px;display:flex;flex-direction:column;gap:10px;font-si
 <div class="wrap">
   <header>
     <img id="homeIcon" alt="">
-    <div><h1>월암영업소 업무</h1><div class="ver">버전 20261226-05</div></div>
+    <div><h1>월암영업소 업무</h1><div class="ver">버전 20261226-06</div></div>
     <button id="editBtn">편집</button>
   </header>
   <main id="list"></main>
@@ -52,9 +50,8 @@ footer{padding:8px 16px 32px;display:flex;flex-direction:column;gap:10px;font-si
     <button type="submit">추가</button>
   </form>
   <footer>
-    <button id="modeBtn"></button>
     <button id="resetBtn" hidden>처음 상태로 되돌리기</button>
-    <div>추가·삭제·이름·순서 설정은 이 기기(이 브라우저)에만 저장됩니다. '나만 보기'는 숨김일 뿐 잠금이 아닙니다.</div>
+    <div>추가·삭제·이름·순서 설정은 이 기기(이 브라우저)에만 저장됩니다.</div>
   </footer>
 </div>
 
@@ -62,10 +59,9 @@ footer{padding:8px 16px 32px;display:flex;flex-direction:column;gap:10px;font-si
 // ===== 1. 메뉴 목록 : 앱을 늘리려면 여기에 한 줄 더 넣으면 됩니다 =====
 const BASE = 'https://richardlyeo-commits.github.io/';
 const 기본메뉴 = [
-  { id:'phone', name:'기사 전화 검색', desc:'뒤 4자리로 찾기', url:BASE+'SB_CCTV_APP/phone.html', mine:false },
-  { id:'list',  name:'기사 입력·명단', desc:'사건, 전입·전출, 명단 인쇄', url:BASE+'SB_DRIVER_APP/', mine:false },
-  { id:'cam',   name:'CCTV 관리', desc:'고장·수리, 팩 이동', url:BASE+'SB_CCTV_APP/', mine:false },
-  { id:'cal',   name:'공휴일 근무 분석', desc:'근무·휴무 판단 자료', url:BASE+'SB_HOLIDAY_APP/', mine:true }  // mine:true = 나만 보기
+  { id:'phone', name:'기사 전화 검색', desc:'뒤 4자리로 찾기', url:BASE+'SB_CCTV_APP/phone.html' },
+  { id:'list',  name:'기사 입력·명단', desc:'사건, 전입·전출, 명단 인쇄', url:BASE+'SB_DRIVER_APP/' },
+  { id:'cam',   name:'CCTV 관리', desc:'고장·수리, 팩 이동', url:BASE+'SB_CCTV_APP/' }
 ];
 const 아이콘 = {"home": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2314213d%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2011l8-7%208%207M6%2010v10h12V10M10%2020v-6h4v6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "phone": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%230b5cad%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%204h4l2%205-3%202c1%203%203%205%205%206l2-3%205%202v4c0%201-1%201-2%201C10%2021%203%2014%203%206c0-1%201-2%202-2z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "list": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%231f6f43%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204h6v3H9zM9%205H5v16h14V5h-4M8%2012h8M8%2016h8%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cal": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%236b3fa0%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16v15H4zM4%2011h16M8%203v5M16%203v5M8%2016l3%202%205-4%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cam": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%239a4a00%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h12v10H3zM15%2011l6-4v10l-6-4z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"};
 const 저장이름 = 'sb_main_menu';
@@ -80,7 +76,7 @@ function 주소다듬기(글){
   catch(e) { return ''; }
 }
 
-// ===== 2. 저장해 둔 설정 읽기 (처음 여는 기기는 '직원 화면') =====
+// ===== 2. 저장해 둔 설정 읽기 =====
 function 읽기(){
   let 저장 = {};
   try { 저장 = JSON.parse(localStorage.getItem(저장이름)) || {}; } catch(e) {}
@@ -88,20 +84,20 @@ function 읽기(){
   지운것 = 저장.removed || [];
   (저장.items || []).forEach(s => {               // 저장해 둔 순서대로
     const 원본 = 기본메뉴.find(m => m.id === s.id);
-    if (원본) 목록.push({ ...원본, name:s.name || 원본.name, mine:!!s.mine });
-    else if (s.url && 주소다듬기(s.url)) 목록.push({ id:s.id, name:s.name, desc:new URL(s.url).hostname, url:s.url, mine:!!s.mine, added:true });  // 내가 추가한 웹
+    if (원본) 목록.push({ ...원본, name:s.name || 원본.name });
+    else if (s.url && 주소다듬기(s.url)) 목록.push({ id:s.id, name:s.name, desc:new URL(s.url).hostname, url:s.url, added:true });  // 내가 추가한 웹
   });
   기본메뉴.forEach(m => { if (!지운것.includes(m.id) && !목록.some(x => x.id === m.id)) 목록.push({ ...m }); });  // 새로 생긴 앱
-  return { 목록, 내화면: 저장.owner === true };
+  return { 목록 };
 }
 let 상태 = 읽기();
 let 편집중 = false;
 
 function 저장하기(){
   try {
-    localStorage.setItem(저장이름, JSON.stringify({ owner:상태.내화면,
+    localStorage.setItem(저장이름, JSON.stringify({ 
       removed:지운것,
-      items:상태.목록.map(x => ({ id:x.id, name:x.name, mine:x.mine, ...(x.added ? { url:x.url } : {}) })) }));
+      items:상태.목록.map(x => ({ id:x.id, name:x.name, ...(x.added ? { url:x.url } : {}) })) }));
   } catch(e) { alert('이 기기에는 저장할 수 없습니다.'); }
 }
 
@@ -116,7 +112,6 @@ function 그리기(){
   const box = document.getElementById('list');
   box.textContent = '';
   상태.목록.forEach((m, i) => {
-    if (!편집중 && m.mine && !상태.내화면) return;   // 직원 화면에서는 '나만 보기'를 숨김
     const card = 만들기('div', '', { className:'card' });
     const img = 만들기('img', '', { src:아이콘[m.id] || 새아이콘, alt:'' });
     if (!편집중) {
@@ -125,17 +120,12 @@ function 그리기(){
       text.append(만들기('span', m.name, {className:'name'}), 만들기('span', m.desc, {className:'desc'}));
       a.append(img, text);
       card.append(a);
-      if (m.mine) card.append(만들기('div', '나만 보기', { className:'badge' }));
     } else {
       const 윗줄 = 만들기('div', '', { className:'line' });
       const 이름칸 = 만들기('input', '', { type:'text', value:m.name, ariaLabel:'메뉴 이름' });
       이름칸.onchange = () => { m.name = 이름칸.value.trim() || m.name; 이름칸.value = m.name; 저장하기(); };
       윗줄.append(img, 이름칸);
       const 아랫줄 = 만들기('div', '', { className:'line' });
-      const 라벨 = 만들기('label');
-      const 체크 = 만들기('input', '', { type:'checkbox', checked:m.mine });
-      체크.onchange = () => { m.mine = 체크.checked; 저장하기(); };
-      라벨.append(체크, '나만 보기');
       const 위 = 만들기('button', '▲', { ariaLabel:'위로', disabled:i === 0 });
       const 아래 = 만들기('button', '▼', { ariaLabel:'아래로', disabled:i === 상태.목록.length - 1 });
       위.onclick = () => 옮기기(i, -1);
@@ -146,19 +136,14 @@ function 그리기(){
         if (!m.added) 지운것.push(m.id);
         상태.목록.splice(i, 1); 저장하기(); 그리기();
       };
-      아랫줄.append(라벨, 위, 아래, 삭제);
+      아랫줄.append(위, 아래, 삭제);
       card.append(윗줄, 아랫줄);
     }
     box.append(card);
   });
   document.getElementById('editBtn').textContent = 편집중 ? '편집 끝' : '편집';
-  const modeBtn = document.getElementById('modeBtn');
-  modeBtn.textContent = 상태.내화면 ? '직원 화면으로 바꾸기' : '내 화면 켜기';
-  modeBtn.hidden = 편집중;
   document.getElementById('resetBtn').hidden = !편집중;
   document.getElementById('addBox').hidden = !편집중;
-  // 직원 화면에서는 편집 단추를 감춤
-  document.getElementById('editBtn').hidden = !상태.내화면;
 }
 function 옮기기(i, 방향){
   const j = i + 방향;
@@ -172,11 +157,10 @@ document.getElementById('addBox').onsubmit = e => {
   const 이름 = document.getElementById('newName').value.trim();
   const 주소 = 주소다듬기(document.getElementById('newUrl').value);
   if (!이름 || !주소) { alert('이름과 올바른 인터넷 주소를 모두 넣어 주세요.'); return; }
-  상태.목록.push({ id:'u' + Date.now(), name:이름, desc:new URL(주소).hostname, url:주소, mine:false, added:true });
+  상태.목록.push({ id:'u' + Date.now(), name:이름, desc:new URL(주소).hostname, url:주소, added:true });
   저장하기(); e.target.reset(); 그리기();
 };
 document.getElementById('editBtn').onclick = () => { 편집중 = !편집중; 그리기(); };
-document.getElementById('modeBtn').onclick = () => { 상태.내화면 = !상태.내화면; 저장하기(); 그리기(); };
 document.getElementById('resetBtn').onclick = () => {
   if (!confirm('처음 상태로 되돌릴까요? 추가한 웹은 지워지고, 삭제한 앱은 다시 나옵니다.')) return;
   지운것 = []; 상태.목록 = 기본메뉴.map(m => ({ ...m })); 저장하기(); 그리기();
