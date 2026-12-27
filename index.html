@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261226-01
+  버전 : v20261227-01
+  (20261227-01 : '차량 명단'을 메인의 [차량 관리] 메뉴로 옮김 / 주소 끝 #car #fault #list #pack 으로 바로 열기)
   (20261226-01 : 화면 맨 위에 다른 메뉴로 가는 메뉴 줄과 탭 아이콘 추가)
   (20261224-04 : 차량 상세 창에서 팩 이동 직접 기록 / 보낼 곳 새로 입력·저장·비슷한 이름 추천)
   (20261224-03 : 팩 이동 기록도 드롭다운처럼 눌러야 펼쳐지게 바꿈)
@@ -269,12 +270,17 @@
   .tab.on{ background:var(--primary); color:#fff; }
   .typing-box{ border:2px dashed var(--primary); background:#eef4ff; border-radius:10px;
                padding:9px 11px; margin-bottom:10px; font-size:13px; }
+  /* '차량 관리'로 들어온 화면 : 차량 명단만 보임 (인쇄에는 영향 없음) */
+  @media screen{
+    body.carmode .lmenu, body.carmode .col-right, body.carmode p.sub.no-print{ display:none; }
+    body.carmode .main{ grid-template-columns:minmax(0,640px); justify-content:center; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261226-01</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261227-01</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -288,7 +294,7 @@
     <button type="button" class="ltab on" id="lt_fault" onclick="왼쪽메뉴('fault')">🛠 고장·수리 입력</button>
     <button type="button" class="ltab" id="lt_list"  onclick="왼쪽메뉴('list')">📒 기록</button>
     <button type="button" class="ltab" id="lt_pack"  onclick="왼쪽메뉴('pack')">💾 팩 관리</button>
-    <button type="button" class="ltab" id="lt_car"   onclick="왼쪽메뉴('car')">🚌 차량 명단</button>
+    <button type="button" class="ltab" id="lt_car" hidden style="display:none" onclick="왼쪽메뉴('car')">🚌 차량 명단</button>
     <button type="button" class="ltab" id="lt_save"  onclick="왼쪽메뉴('save')">☁️ 저장 설정</button>
   </div>
   <div id="lp_fault">
@@ -1255,7 +1261,7 @@ function 현황판그리기(){
   });
 
   if (차량목록.length === 0){
-    $('board').innerHTML = '<p class="sub">아직 차량 명단이 없습니다. 맨 아래 [차량 명단 넣기]에서 먼저 넣어 주세요.</p>';
+    $('board').innerHTML = '<p class="sub">아직 차량 명단이 없습니다. 위 메뉴의 [차량 관리]에서 먼저 넣어 주세요.</p>';
     $('board_count').textContent = '';
     return;
   }
@@ -1632,8 +1638,22 @@ function 왼쪽메뉴(이름){
   });
   // 오른쪽 화면도 짝을 맞춰 줍니다 : 팩 관리 → 팩 현황 / 나머지 → 현황판
   오른쪽탭(이름 === 'pack' ? 'pack' : 'board');
-  try{ localStorage.setItem('왼쪽메뉴', 이름); }catch(e){}   // 다음에 열 때 같은 메뉴로 시작
+  차량화면(이름 === 'car');
+  // '차량 명단'은 CCTV 메뉴가 아니므로 '지난번 메뉴'로 기억하지 않음
+  if (이름 !== 'car') { try{ localStorage.setItem('왼쪽메뉴', 이름); }catch(e){} }   // 다음에 열 때 같은 메뉴로 시작
+  // 주소 끝을 지금 칸에 맞추고, 맨 위 메뉴 줄에 알려 줌
+  if (location.hash !== '#' + 이름) history.replaceState(null, '', '#' + 이름);
+  window.dispatchEvent(new Event('sbmenu'));
 }
+
+// '차량 관리'로 들어온 화면 : CCTV 칸 단추와 현황판을 감추고 차량 명단만 보임
+function 차량화면(켬){
+  document.body.classList.toggle('carmode', 켬);
+  document.querySelector('h1').firstChild.textContent = 켬 ? '🚌 영업소 차량 관리 ' : '📹 영업소 CCTV 관리 ';
+  document.title = 켬 ? '영업소 차량 관리' : '영업소 CCTV 관리';
+}
+// 메뉴 줄의 부메뉴를 누르면(주소 끝이 바뀌면) 그 칸을 보여 줌
+window.addEventListener('hashchange', () => 왼쪽메뉴(location.hash.slice(1)));
 
 // 오른쪽 화면 바꾸기 : 'board'(현황판) / 'pack'(팩 현황)
 function 오른쪽탭(이름){
@@ -2579,7 +2599,9 @@ function 깃저장예약(){
 (function 메뉴복원(){
   let 저장값 = 'fault';
   try{ 저장값 = localStorage.getItem('왼쪽메뉴') || 'fault'; }catch(e){}
-  왼쪽메뉴(저장값);
+  if (저장값 === 'car') 저장값 = 'fault';
+  const 주소칸 = location.hash.slice(1);                       // 메뉴에서 골라 들어온 칸이 먼저
+  왼쪽메뉴(왼쪽메뉴이름.indexOf(주소칸) >= 0 ? 주소칸 : 저장값);
 })();
 
 // 오늘 날짜를 고장 발생일에 미리 넣어 둠

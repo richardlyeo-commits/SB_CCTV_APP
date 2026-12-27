@@ -26,6 +26,8 @@ button{font-family:inherit;font-size:17px;font-weight:700;min-height:44px;paddin
 .line{display:flex;align-items:center;gap:10px;margin-top:6px}
 .line input[type=text]{flex:1;min-width:0;min-height:44px;font-family:inherit;font-size:17px;font-weight:700;border:2px solid #14213d;border-radius:8px;padding:0 10px}
 .line button{flex:1}
+.subs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.subs a{flex:1 1 40%;display:flex;align-items:center;justify-content:center;min-height:52px;border:2px solid #14213d;border-radius:10px;background:#f3f5f8;color:#14213d;text-decoration:none;font-size:18px;font-weight:700}
 .del{color:#a01818;border-color:#a01818}
 #addBox{background:#fff;border:2px dashed #14213d;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
 #addBox[hidden]{display:none}
@@ -38,7 +40,7 @@ footer{padding:8px 16px 32px;display:flex;flex-direction:column;gap:10px;font-si
 <div class="wrap">
   <header>
     <img id="homeIcon" alt="">
-    <div><h1>월암영업소 업무</h1><div class="ver">버전 20261226-06</div></div>
+    <div><h1>월암영업소 업무</h1><div class="ver">버전 20261227-01</div></div>
     <button id="editBtn">편집</button>
   </header>
   <main id="list"></main>
@@ -59,11 +61,18 @@ footer{padding:8px 16px 32px;display:flex;flex-direction:column;gap:10px;font-si
 // ===== 1. 메뉴 목록 : 앱을 늘리려면 여기에 한 줄 더 넣으면 됩니다 =====
 const BASE = 'https://richardlyeo-commits.github.io/';
 const 기본메뉴 = [
+  // subs = 메뉴 아래의 '부메뉴' 단추들
+  { id:'veh',   name:'차량 관리', desc:'노선별 차량, 차량현황 인쇄', url:BASE+'SB_CCTV_APP/#car', subs:[
+      ['차량 명단',       BASE+'SB_CCTV_APP/#car'],
+      ['영업소 차량현황', BASE+'SB_Vehicle_Status/'] ] },
+  { id:'cam',   name:'CCTV 관리', desc:'고장·수리, 팩 이동', url:BASE+'SB_CCTV_APP/#fault', subs:[
+      ['고장·수리 입력', BASE+'SB_CCTV_APP/#fault'],
+      ['기록',           BASE+'SB_CCTV_APP/#list'],
+      ['팩 관리',        BASE+'SB_CCTV_APP/#pack'] ] },
   { id:'phone', name:'기사 전화 검색', desc:'뒤 4자리로 찾기', url:BASE+'SB_CCTV_APP/phone.html' },
-  { id:'list',  name:'기사 입력·명단', desc:'사건, 전입·전출, 명단 인쇄', url:BASE+'SB_DRIVER_APP/' },
-  { id:'cam',   name:'CCTV 관리', desc:'고장·수리, 팩 이동', url:BASE+'SB_CCTV_APP/' }
+  { id:'list',  name:'기사 입력·명단', desc:'사건, 전입·전출, 명단 인쇄', url:BASE+'SB_DRIVER_APP/' }
 ];
-const 아이콘 = {"home": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2314213d%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2011l8-7%208%207M6%2010v10h12V10M10%2020v-6h4v6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "phone": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%230b5cad%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%204h4l2%205-3%202c1%203%203%205%205%206l2-3%205%202v4c0%201-1%201-2%201C10%2021%203%2014%203%206c0-1%201-2%202-2z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "list": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%231f6f43%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204h6v3H9zM9%205H5v16h14V5h-4M8%2012h8M8%2016h8%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cal": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%236b3fa0%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16v15H4zM4%2011h16M8%203v5M16%203v5M8%2016l3%202%205-4%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cam": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%239a4a00%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h12v10H3zM15%2011l6-4v10l-6-4z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"};
+const 아이콘 = {"veh": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%235b3a9e%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%204h14v12H5zM5%2011h14M8%2020v-3M16%2020v-3%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "home": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%2314213d%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2011l8-7%208%207M6%2010v10h12V10M10%2020v-6h4v6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "phone": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%230b5cad%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M5%204h4l2%205-3%202c1%203%203%205%205%206l2-3%205%202v4c0%201-1%201-2%201C10%2021%203%2014%203%206c0-1%201-2%202-2z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "list": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%231f6f43%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%204h6v3H9zM9%205H5v16h14V5h-4M8%2012h8M8%2016h8%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cal": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%236b3fa0%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16v15H4zM4%2011h16M8%203v5M16%203v5M8%2016l3%202%205-4%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E", "cam": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%239a4a00%22%2F%3E%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%207h12v10H3zM15%2011l6-4v10l-6-4z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"};
 const 저장이름 = 'sb_main_menu';
 let 지운것 = [];                                   // 삭제한 기본 앱의 id
 const 새아이콘 = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#46536e"/><g fill="none" stroke="#fff" stroke-width="2.2"><circle cx="16" cy="16" r="9"/><path d="M7 16h18M16 7c-6 6-6 12 0 18M16 7c6 6 6 12 0 18"/></g></svg>');
@@ -87,7 +96,10 @@ function 읽기(){
     if (원본) 목록.push({ ...원본, name:s.name || 원본.name });
     else if (s.url && 주소다듬기(s.url)) 목록.push({ id:s.id, name:s.name, desc:new URL(s.url).hostname, url:s.url, added:true });  // 내가 추가한 웹
   });
-  기본메뉴.forEach(m => { if (!지운것.includes(m.id) && !목록.some(x => x.id === m.id)) 목록.push({ ...m }); });  // 새로 생긴 앱
+  기본메뉴.forEach(m => {                                      // 새로 생긴 앱
+    if (지운것.includes(m.id) || 목록.some(x => x.id === m.id)) return;
+    if (m.id === 'veh') 목록.unshift({ ...m }); else 목록.push({ ...m });   // '차량 관리'는 맨 앞
+  });
   return { 목록 };
 }
 let 상태 = 읽기();
@@ -120,6 +132,11 @@ function 그리기(){
       text.append(만들기('span', m.name, {className:'name'}), 만들기('span', m.desc, {className:'desc'}));
       a.append(img, text);
       card.append(a);
+      if (m.subs) {                                   // 부메뉴 단추
+        const 줄 = 만들기('div', '', { className:'subs' });
+        m.subs.forEach(([글, 주소]) => 줄.append(만들기('a', 글, { href:주소 })));
+        card.append(줄);
+      }
     } else {
       const 윗줄 = 만들기('div', '', { className:'line' });
       const 이름칸 = 만들기('input', '', { type:'text', value:m.name, ariaLabel:'메뉴 이름' });
