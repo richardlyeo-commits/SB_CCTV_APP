@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>월암영업소 공식 결빙구간·실시간 CCTV (웹 버전)</title>
+<style>
+  :root {
+    --ground: #F2F4F7; --card: #FFFFFF; --fill: #F3F4F6; --line: #E5E7EB;
+    --text: #111214; --quiet: #5C626B; --key: #111214; --on-key: #FFFFFF;
+    --red: #C82E2E; --red-bg: rgba(200,46,46,0.10);
+    --amber: #A65E00; --amber-bg: rgba(166,94,0,0.10);
+    --green: #18794E; --green-bg: rgba(24,121,78,0.10);
+    --blue: #1E5EFF;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #0F1115; --card: #1A1D24; --fill: rgba(255,255,255,0.08); --line: rgba(255,255,255,0.12);
+      --text: #F4F5F7; --quiet: #B6BAC4; --key: #F4F5F7; --on-key: #111214;
+      --red: #FF7B7B; --red-bg: rgba(255,123,123,0.16);
+      --amber: #FFC061; --amber-bg: rgba(255,192,97,0.16);
+      --green: #58D69B; --green-bg: rgba(88,214,155,0.16);
+      --blue: #7AA2FF;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--ground); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif;
+    word-break: keep-all;
+  }
+  .wrap { max-width: 1260px; margin: 0 auto; padding: 20px 18px 40px; display: flex; flex-direction: column; gap: 16px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: 25px; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 0; font-size: 13.5px; color: var(--quiet); }
+  .mode-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab-btn {
+    border: 0; border-radius: 12px; min-height: 44px; padding: 0 16px;
+    font-family: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
+    background: var(--card); color: var(--text);
+  }
+  .tab-btn.active { background: var(--key); color: var(--on-key); }
+  .card { background: var(--card); border-radius: 18px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .section-title { margin: 0 0 12px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .count-pill { font-size: 13px; font-weight: 600; color: var(--quiet); }
+  .routes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  @media (min-width: 720px) { .routes { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+  .route-btn {
+    border: 0; border-radius: 12px; background: var(--fill); color: var(--text);
+    min-height: 54px; padding: 8px 6px; font-family: inherit; font-size: 15px; font-weight: 700;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .route-btn .mini { font-size: 12px; font-weight: 500; color: var(--quiet); }
+  .route-btn.active { background: var(--key); color: var(--on-key); }
+  .route-btn.active .mini { color: var(--on-key); opacity: 0.8; }
+  .route-btn.done-all .mini { color: var(--green); }
+  .route-btn.active.done-all .mini { color: var(--on-key); }
+  .main-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 920px) { .main-grid { grid-template-columns: 420px minmax(0, 1fr); align-items: start; } }
+  .route-head { margin-bottom: 14px; }
+  .route-name { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .badge { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+  .badge.high { color: var(--red); background: var(--red-bg); }
+  .badge.mid { color: var(--amber); background: var(--amber-bg); }
+  .badge.ok { color: var(--green); background: var(--green-bg); }
+  .route-span { margin-top: 6px; font-size: 14px; color: var(--quiet); }
+  .route-memo { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--fill); font-size: 13.5px; line-height: 1.5; }
+  .point-list { display: flex; flex-direction: column; gap: 7px; }
+  .point-row { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 13px; background: var(--fill); }
+  .point-row.selected { background: var(--key); color: var(--on-key); }
+  .point-select {
+    border: 0; background: transparent; color: inherit; font-family: inherit; text-align: left;
+    flex: 1; min-width: 0; cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 2px;
+  }
+  .point-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .point-note { font-size: 12.5px; color: var(--quiet); line-height: 1.35; }
+  .point-row.selected .point-note { color: var(--on-key); opacity: 0.84; }
+  .chk-btn {
+    border: 1.5px solid var(--quiet); background: transparent; border-radius: 9px;
+    width: 30px; height: 30px; flex: 0 0 30px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .point-row.selected .chk-btn { border-color: var(--on-key); }
+  .chk-btn.checked { background: var(--green); border-color: var(--green); }
+  .chk-btn.checked::after { content: ""; width: 7px; height: 12px; border: solid #FFF; border-width: 0 2.5px 2.5px 0; transform: rotate(42deg) translate(-1px,-1px); }
+  .viewer-box { width: 100%; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
+  .viewer-box video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
+  .viewer-status { margin: 10px 0 0; font-size: 13px; color: var(--quiet); line-height: 1.45; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .act-btn, .act-link {
+    border: 0; border-radius: 11px; min-height: 42px; padding: 0 14px;
+    font-family: inherit; font-size: 14px; font-weight: 700; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    background: var(--fill); color: var(--text);
+  }
+  .act-btn.primary, .act-link.primary { background: var(--key); color: var(--on-key); }
+  .map-wrap { margin-top: 14px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .map-wrap iframe { width: 100%; height: 240px; border: 0; display: block; }
+  .grid-view { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 640px) { .grid-view { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1040px) { .grid-view { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .cam-card { background: var(--card); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .cam-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .cam-title { font-size: 14.5px; font-weight: 700; }
+  .cam-sub { font-size: 12px; color: var(--quiet); margin-top: 2px; }
+  .cam-player { border-radius: 12px; overflow: hidden; background: #111; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
+  .cam-player video { width: 100%; height: 100%; display: block; background: #000; }
+  .cam-play-btn { border: 0; border-radius: 10px; padding: 10px 16px; font-family: inherit; font-size: 14px; font-weight: 700; background: rgba(255,255,255,0.92); color: #111; cursor: pointer; }
+  .links-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  @media (min-width: 720px) { .links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .ext-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--fill); color: var(--text); text-decoration: none; }
+  .ext-title { font-size: 14px; font-weight: 700; }
+  .ext-desc { font-size: 12px; color: var(--quiet); margin-top: 2px; }
+  .ext-go { font-size: 13px; font-weight: 700; color: var(--blue); flex: 0 0 auto; }
+  .reset-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  .reset-btn { border: 0; border-radius: 10px; min-height: 38px; padding: 0 12px; font-family: inherit; font-size: 13px; font-weight: 600; background: var(--fill); color: var(--quiet); cursor: pointer; }
+  .reset-btn.arm { background: var(--red-bg); color: var(--red); }
+  .req-list { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.65; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>월암영업소 공식 결빙구간·실시간 CCTV (웹 버전)</h1>
+      <p class="sub">삼보운 제2025-478호 상습 결빙구간 11곳 + 12/4~5 폭설 사고 구역 3곳 반영 · 2026.12.22 기준</p>
+    </div>
+    <div class="mode-tabs">
+      <button type="button" class="tab-btn active" id="tabRoute">노선별 보기</button>
+      <button type="button" class="tab-btn" id="tabGrid">공식 구간 전체 한눈에</button>
+    </div>
+  </header>
+
+  <section id="routeView">
+    <section class="card" style="margin-bottom:16px;">
+      <div class="section-title">
+        <span>노선 선택</span>
+        <span class="count-pill" id="totalProgress">0 / 0 확인</span>
+      </div>
+      <div class="routes" id="routeButtons"></div>
+    </section>
+
+    <div class="main-grid">
+      <section class="card">
+        <div class="route-head">
+          <div class="route-name">
+            <span id="routeTitle">1-1번</span>
+            <span class="badge high" id="routeRisk">사고 2곳 포함</span>
+          </div>
+          <div class="route-span" id="routeSpan"></div>
+          <div class="route-memo" id="routeMemo"></div>
+        </div>
+        <div class="section-title">
+          <span>공문 결빙·사고 구간 (누르면 CCTV·지도 전환)</span>
+          <span class="count-pill" id="routeProgress">0 / 0</span>
+        </div>
+        <div class="point-list" id="pointList"></div>
+        <div class="reset-row">
+          <span class="count-pill">체크는 이 브라우저에 자동 저장됩니다</span>
+          <button type="button" class="reset-btn" id="resetBtn">체크 초기화</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title" style="margin-bottom:8px;">
+          <span id="viewerTitle">[구간 21] 월암공영차고지 ~ 월암교삼거리</span>
+          <span class="count-pill" id="viewerCamMeta">CCTV: 월암IC</span>
+        </div>
+        <div class="viewer-box">
+          <video id="mainVideo" controls autoplay muted playsinline></video>
+        </div>
+        <p class="viewer-status" id="viewerStatus">영상을 불러오는 중이에요. 브라우저 정책이나 서버 지연으로 안 뜰 때는 ‘새 창에서 영상 열기’를 누르세요.</p>
+        <div class="btn-row">
+          <button type="button" class="act-btn primary" id="reloadVidBtn">영상 새로고침</button>
+          <a id="openVidLink" class="act-link" href="#" target="_blank" rel="noopener">새 창에서 영상 열기</a>
+          <a id="kakaoLink" class="act-link" href="#" target="_blank" rel="noopener">카카오맵 열기</a>
+        </div>
+        <div class="map-wrap">
+          <iframe id="mapFrame" title="구간 위치 지도" loading="lazy"></iframe>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section id="gridView" hidden>
+    <div class="card" style="margin-bottom:14px;">
+      <div class="section-title" style="margin-bottom:4px;">
+        <span>공식 상습 결빙·사고 구간 + 참고 CCTV (16곳)</span>
+        <button type="button" class="act-btn" id="loadAllBtn">전체 불러오기</button>
+      </div>
+      <p class="sub">컴퓨터 속도를 위해 기본은 누른 카메라만 재생돼요. 붉은 배지는 12/4~5 실제 사고 구역입니다.</p>
+    </div>
+    <div class="grid-view" id="allCamGrid"></div>
+  </section>
+
+  <section class="card">
+    <div class="section-title"><span>공문(삼보운 제2025-478호) 시 건의 사항</span></div>
+    <ul class="req-list">
+      <li>차고지 진출입로 최우선 제설 요청 → 월암영업소는 <strong>구간 21(월암교삼거리)</strong></li>
+      <li>염화칼슘 등 제설장비 지원 요청</li>
+      <li>가장자리 차선(가차선) 제설 요청</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <div class="section-title"><span>통합 교통정보 · 제설 신고</span></div>
+    <div class="links-grid">
+      <a class="ext-row" href="https://www.ksroad.co.kr/page/roadtraffic/realcondition.php" target="_blank" rel="noopener">
+        <div><div class="ext-title">서수원~의왕간 민자도로 CCTV</div><div class="ext-desc">월암IC · 의왕IC · 청계IC · 과천IC</div></div>
+        <span class="ext-go">열기</span>
+      </a>
+      <a class="ext-row" href="https://gits.gg.go.kr/web/map/webMap.do" target="_blank" rel="noopener">
+        <div><div class="ext-title">경기도교통정보센터 CCTV 지도</div><div class="ext-desc">의왕 · 안양 · 군포 · 과천 실시간 화면</div></div>
+        <span class="ext-go">열기</span>
+      </a>
+      <a class="ext-row" href="https://topis.seoul.go.kr/" target="_blank" rel="noopener">
+        <div><div class="ext-title">서울 TOPIS 교통정보 CCTV</div><div class="ext-desc">1-1 남태령·사당, 5번 시흥~구로~문래</div></div>
+        <span class="ext-go">열기</span>
+      </a>
+      <a class="ext-row" href="tel:0313452222">
+        <div><div class="ext-title">의왕시청 당직실 (제설 요청·신고)</div><div class="ext-desc">031-345-2222 · 일요일·야간 연결</div></div>
+        <span class="ext-go">전화</span>
+      </a>
+    </div>
+  </section>
+</div>
+
+<script>
+(function() {
+  const POINTS = {"s21": {"code": "구간 21", "name": "월암공영차고지 ~ 월암교삼거리", "area": "의왕", "badge": "최우선 · 12/4 사고", "badgeType": "high", "note": "차고지 바로 앞! 12/4 월암교 안양 방향 사고(구역 12). 최우선 제설 요청 구간.", "addr": "경기 의왕시 월암동 월암교삼거리 인근", "lat": 37.30485195, "lng": 126.96408744, "url": "https://place.map.kakao.com/26489828", "cctv_id": "1597", "cctv_name": "월암IC", "mp4_url": "https://gitsview.gg.go.kr/1597/rDSd+alNBZUkV66FJZCdrjhG1ZyQbtH0kurWs0rN0ocdJ3suvme31iIo/sWMVxgM"}, "s3": {"code": "구간 3", "name": "의왕역 ~ 신협오거리", "area": "의왕", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 3쪽 · 부곡동 상습 결빙구간 (인근 CCTV: 부곡IC입구사거리).", "addr": "경기 의왕시 부곡동 의왕역 인근", "lat": 37.333038, "lng": 126.956636, "url": "https://place.map.kakao.com/21160832", "cctv_id": "6661", "cctv_name": "부곡IC입구사거리", "mp4_url": "https://gitsview.gg.go.kr/6661/R/6F97BVop9/RUO/gt9srvi29itCBvi7scWz2gAGhDhuQWPUyl0WrmJzDYpdWKm8"}, "s5": {"code": "구간 5", "name": "우성고 ~ 의왕가구단지길", "area": "의왕", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 4쪽 · 오전동 간선 경사 구간 (인근 CCTV: 덕고개사거리).", "addr": "경기 의왕시 오전동 우성고 인근", "lat": 37.37251663, "lng": 126.964653, "url": "https://place.map.kakao.com/8013711", "cctv_id": "60061", "cctv_name": "덕고개사거리", "mp4_url": "https://gitsview.gg.go.kr/60061/8oM50uFKWydM9juray0kr3GXCrUUaJJpZEPAlsPg5QFVlMUVsGaoH3KKlWOqsvQY"}, "s9": {"code": "구간 9", "name": "의왕 대원아파트 ~ 평촌고가교", "area": "의왕", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 6쪽 · 내손1동 고가·경사 구간 (인근 CCTV: 평촌IC).", "addr": "경기 의왕시 내손동 평촌고가교 인근", "lat": 37.380683, "lng": 126.96993, "url": "https://place.map.kakao.com/10452978", "cctv_id": "2582", "cctv_name": "평촌IC", "mp4_url": "https://gitsview.gg.go.kr/2582/D5AeW7u1nYERkPlba2Ke/RC2oXLIARF2FP+r6ynkCJz9x9IaL1cLn1l6HCaRmT8k"}, "s23": {"code": "구간 23", "name": "내손복지로 ~ 포일성당", "area": "의왕", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 13쪽 · 내손2동 커브·경사 (인근 CCTV: 포일로삼거리).", "addr": "경기 의왕시 내손2동 포일로 인근", "lat": 37.393041, "lng": 126.986591, "url": "https://place.map.kakao.com/11202150", "cctv_id": "6668", "cctv_name": "포일로삼거리", "mp4_url": "https://gitsview.gg.go.kr/6668/GYqe/9P6m7B6aMkfzzubcb2J+fjV80cneNe5BiWSCHnARiXeg5rns/1xLJEk17AD"}, "s24": {"code": "구간 24", "name": "의왕초 ~ 덕고개사거리", "area": "의왕", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 13쪽 · 호계3동~의왕초 경사 구간 (CCTV: 덕고개사거리).", "addr": "경기 의왕시 오전동 덕고개사거리", "lat": 37.37251663, "lng": 126.964653, "url": "https://place.map.kakao.com/11202150", "cctv_id": "60061", "cctv_name": "덕고개사거리", "mp4_url": "https://gitsview.gg.go.kr/60061/8oM50uFKWydM9juray0kr3GXCrUUaJJpZEPAlsPg5QFVlMUVsGaoH3KKlWOqsvQY"}, "s25": {"code": "구간 25", "name": "호계동 유한양행 도로", "area": "안양", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 14쪽 · 호계동 주요 간선 (인근 CCTV: 호계사거리).", "addr": "경기 안양시 동안구 호계사거리 인근", "lat": 37.3701973, "lng": 126.9575806, "url": "https://place.map.kakao.com/11202150", "cctv_id": "60062", "cctv_name": "호계사거리", "mp4_url": "https://gitsview.gg.go.kr/60062/EZjmQxdU8h2fjow312c9DV3/FPmhNtP2iOzLY+H8mYTyf6ibv3+M+/7+UmU9+dpi"}, "s7": {"code": "구간 7", "name": "안양자동차학원 ~ 연현마을", "area": "안양", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 5쪽 · 제2경인 석수IC 인근 경사 (CCTV: 석수IC).", "addr": "경기 안양시 만안구 석수동 연현마을 인근", "lat": 37.424248, "lng": 126.90724, "url": "https://place.map.kakao.com/21160797", "cctv_id": "597", "cctv_name": "석수IC", "mp4_url": "https://gitsview.gg.go.kr/597/qRuFXXPVMktDaYq+HdQvc/1/ImWIrvKaf/fpHJ0DPPjldMg17VX80Wcvrsac1RMV"}, "s27": {"code": "구간 27", "name": "과천린파밀리에 ~ 찬우물 ~ 갈현삼거리", "area": "과천", "badge": "12/4~5 사고", "badgeType": "high", "note": "12/4~5 과천린파밀리에 잠실 방향 사고(구역 10). 제2경인 교차 인근(CCTV: 갈현삼거리).", "addr": "경기 과천시 갈현동 갈현삼거리 인근", "lat": 37.417709, "lng": 126.986771, "url": "https://place.map.kakao.com/21160558", "cctv_id": "1800", "cctv_name": "갈현삼거리", "mp4_url": "https://gitsview.gg.go.kr/1800//6tbfBpslX2w56rAZoKsZWc1nLstwVqktaXDpIU+ulLwZggKXRraIlPpIFRhdvzk"}, "s16": {"code": "구간 16", "name": "산본8단지 ~ 남천병원", "area": "군포", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 9쪽 · 산본 도심 경사 (인근 CCTV: 산본역서부사거리).", "addr": "경기 군포시 산본동 산본8단지 인근", "lat": 37.357663, "lng": 126.931425, "url": "https://place.map.kakao.com/21160833", "cctv_id": "6676", "cctv_name": "산본역서부사거리", "mp4_url": "https://gitsview.gg.go.kr/6676/YNZ/keWHYqMWvDsccECRPd9OxhdaREnljyA0ZUbxSoae8UZRKxFUSWE4HA5g6ka9"}, "s22": {"code": "구간 22", "name": "군포초 ~ 금당터널", "area": "군포", "badge": "상습 결빙", "badgeType": "mid", "note": "원본 지도 12쪽 · 터널 출입구 블랙아이스 (인근 CCTV: 소방서사거리).", "addr": "경기 군포시 당동 금당터널 인근", "lat": 37.35339, "lng": 126.9268, "url": "https://place.map.kakao.com/8216442", "cctv_id": "6677", "cctv_name": "소방서사거리", "mp4_url": "https://gitsview.gg.go.kr/6677/LyPe+l6m46EYFWhyDj4TZ3yE5PdgPA/y219JSMTEl6kHtQ5OzSbWprcGD9nCznAc"}, "a18": {"code": "사고 18", "name": "군포시청 앞 구간 (금정역 방향)", "area": "군포", "badge": "12/5 사고 2건", "badgeType": "high", "note": "상습 결빙 목록엔 없던 사고 구역(2건)! 원본 지도 26쪽 (인근 CCTV: 산본역동부 사거리).", "addr": "경기 군포시 산본동 군포시청 앞", "lat": 37.359342, "lng": 126.934505, "url": "https://place.map.kakao.com/21160833", "cctv_id": "60373", "cctv_name": "산본역동부 사거리", "mp4_url": "https://gitsview.gg.go.kr/60373/Rfmu/FivwjjOdm6b4qTdDX84c8agqeVMQRLXqvtS1ea4Z/EOhpSqJBrJC4BUsxnX"}, "ref_namtaeryeong": {"code": "참고", "name": "남태령고개 (사당 방면)", "area": "과천·서울", "badge": "추가 CCTV", "badgeType": "ok", "note": "공문 11곳 외 1-1번 경계 주요 고갯길 참고 확인.", "addr": "서울 서초구 과천대로 남태령고개", "lat": 37.459295, "lng": 126.98794, "url": "https://place.map.kakao.com/21160558", "cctv_id": "6194", "cctv_name": "남태령고개", "mp4_url": "https://gitsview.gg.go.kr/6194/P92d/anvudw0IoQz33TQ0Z8iAe3rmyqEOs5mEHgRN3Yf9PpsNJVk1KCkS122rUCC"}, "ref_sadang": {"code": "참고", "name": "사당역", "area": "서울", "badge": "추가 CCTV", "badgeType": "ok", "note": "1-1번 회차·종점 참고 (서울 TOPIS 병행).", "addr": "서울 동작구 남부순환로 사당역", "lat": 37.476988, "lng": 126.98127, "url": "https://place.map.kakao.com/21160811", "cctv_id": "6195", "cctv_name": "사당역", "mp4_url": "https://gitsview.gg.go.kr/6195/YvCjAfSeR1qKqvkWKStOnE6sYhCAx8Tojee2BmTNe8Pnyy2lIRlPL1FB09hUAVff"}, "ref_uiwang_ic": {"code": "참고", "name": "의왕IC (민자도로)", "area": "의왕", "badge": "추가 CCTV", "badgeType": "ok", "note": "P9901·공차 회송 시 서수원~의왕간 민자도로 참고.", "addr": "경기 의왕시 고천동 의왕IC", "lat": 37.341891, "lng": 126.978856, "url": "https://place.map.kakao.com/10666656", "cctv_id": "1696", "cctv_name": "의왕IC(의왕)", "mp4_url": "https://gitsview.gg.go.kr/1696/MSYntcHsAHmh4wfd/WwbWsV+/gqi3RftO7H9q9hnKHKzzLTZ6eg8Y7Mhp7DQZe9v"}, "ref_wangsong": {"code": "참고", "name": "왕송호수 · 월암IC(일반)", "area": "의왕", "badge": "추가 CCTV", "badgeType": "ok", "note": "똑버스01은 공문 미기재 · 호숫가 저지대 살얼음 참고.", "addr": "경기 의왕시 왕송못동로 307", "lat": 37.307973, "lng": 126.951856, "url": "https://place.map.kakao.com/2087376551", "cctv_id": "6659", "cctv_name": "월암IC", "mp4_url": "https://gitsview.gg.go.kr/6659/HAeWa0OOIVhEt8CFGMAnIQm1nDDEcxNdcNxqFyvpCxoKdz+E1hGKzjBicF34KgeM"}};
+  const ROUTES = [{"id": "1-1", "label": "1-1번", "span": "월암공영차고지 ↔ 사당역 · 공식 상습 7곳 + 사고 2곳", "risk": "high", "riskText": "사고 2곳 포함", "memo": "공문 기준 7곳(21·3·5·9·23·24·27). 12/4 월암교(안양 방향)·12/4~5 과천린파밀리에(잠실 방향) 사고가 난 구간을 먼저 확인하세요.", "points": ["s21", "s27", "s3", "s5", "s9", "s23", "s24", "ref_namtaeryeong", "ref_sadang"]}, {"id": "1-5", "label": "1-5번", "span": "월암공영차고지 ↔ 옥박골 · 공식 상습 6곳", "risk": "high", "riskText": "상습 6곳", "memo": "공문 기준 6곳(21·3·5·9·23·24). 차고지 앞(21)과 내손동 경사(9·23) 위주로 확인하세요.", "points": ["s21", "s3", "s5", "s9", "s23", "s24"]}, {"id": "5", "label": "5번", "span": "월암공영차고지 ↔ 문래힐스테이트 · 공식 상습 4곳", "risk": "mid", "riskText": "상습 4곳", "memo": "공문 기준 4곳(21·3·7·25). 차고지 앞(21)과 호계동 유한양행(25)·연현마을(7)을 챙기세요.", "points": ["s21", "s3", "s25", "s7"]}, {"id": "5-2", "label": "5-2번", "span": "월암공영차고지 ↔ 석수역 · 공식 상습 4곳", "risk": "mid", "riskText": "상습 4곳", "memo": "공문 기준 4곳(21·3·5·24). 월암교(21)와 오전동 경사(5·24) 위주로 보세요.", "points": ["s21", "s3", "s5", "s24"]}, {"id": "60-1", "label": "60-1번", "span": "월암공영차고지 ↔ 동편마을 · 공식 상습 3곳", "risk": "mid", "riskText": "상습 3곳", "memo": "공문 기준 3곳(21·5·25). ※ 공문 붙임2 사고구역 3·4는 시내 60번이라 60-1번에서 제외됨.", "points": ["s21", "s5", "s25"]}, {"id": "87", "label": "87번", "span": "백운사입구 ↔ 금정역 · 공식 상습 2곳 + 사고 1곳(2건)", "risk": "high", "riskText": "12/5 사고 2건", "memo": "공문 상습 2곳(16·22) + 상습 목록에 없던 군포시청 앞(사고 18, 금정역 방향 2건)까지 반드시 확인하세요.", "points": ["a18", "s22", "s16"]}, {"id": "P9901", "label": "P9901", "span": "월암공영차고지 ↔ 서현역 · 공식 상습 1곳", "risk": "mid", "riskText": "상습 1곳", "memo": "공문 기준 1곳(구간 3: 의왕역~신협오거리). 출근 전 의왕IC 민자도로 CCTV도 같이 확인하세요.", "points": ["s3", "ref_uiwang_ic"]}, {"id": "똑버스01", "label": "똑버스01", "span": "초평동 · 왕송호수공원 · 의왕역 (공문 미기재)", "risk": "ok", "riskText": "참고 CCTV", "memo": "삼보운 제2025-478호 공문에는 나오지 않아요. 왕송호수 주변·월암IC CCTV로 참고하세요.", "points": ["ref_wangsong", "s21"]}];
+  const keyFor = (routeId, ptId) => `woram_off_chk:${routeId}:${ptId}`;
+  const isChecked = (routeId, ptId) => localStorage.getItem(keyFor(routeId, ptId)) === "1";
+
+  let activeRouteId = "1-1";
+  let activePointId = "s21";
+  let resetArmed = false;
+
+  const tabRoute = document.getElementById("tabRoute");
+  const tabGrid = document.getElementById("tabGrid");
+  const routeView = document.getElementById("routeView");
+  const gridView = document.getElementById("gridView");
+  const routeButtonsEl = document.getElementById("routeButtons");
+  const totalProgressEl = document.getElementById("totalProgress");
+  const routeTitleEl = document.getElementById("routeTitle");
+  const routeRiskEl = document.getElementById("routeRisk");
+  const routeSpanEl = document.getElementById("routeSpan");
+  const routeMemoEl = document.getElementById("routeMemo");
+  const routeProgressEl = document.getElementById("routeProgress");
+  const pointListEl = document.getElementById("pointList");
+  const resetBtnEl = document.getElementById("resetBtn");
+  const viewerTitleEl = document.getElementById("viewerTitle");
+  const viewerCamMetaEl = document.getElementById("viewerCamMeta");
+  const mainVideoEl = document.getElementById("mainVideo");
+  const viewerStatusEl = document.getElementById("viewerStatus");
+  const reloadVidBtn = document.getElementById("reloadVidBtn");
+  const openVidLink = document.getElementById("openVidLink");
+  const kakaoLink = document.getElementById("kakaoLink");
+  const mapFrame = document.getElementById("mapFrame");
+  const allCamGrid = document.getElementById("allCamGrid");
+  const loadAllBtn = document.getElementById("loadAllBtn");
+
+  tabRoute.addEventListener("click", () => {
+    tabRoute.classList.add("active"); tabGrid.classList.remove("active");
+    routeView.hidden = false; gridView.hidden = true;
+  });
+  tabGrid.addEventListener("click", () => {
+    tabGrid.classList.add("active"); tabRoute.classList.remove("active");
+    routeView.hidden = true; gridView.hidden = false;
+  });
+
+  function selectPoint(ptId, reloadOnly=false) {
+    const p = POINTS[ptId];
+    if (!p) return;
+    activePointId = ptId;
+    viewerTitleEl.textContent = `[${p.code}] ${p.name}`;
+    viewerCamMetaEl.textContent = `인근 CCTV: ${p.cctv_name}`;
+    openVidLink.href = p.mp4_url;
+    kakaoLink.href = p.url;
+    if (!reloadOnly) mapFrame.src = `https://maps.google.com/maps?q=${p.lat},${p.lng}&z=15&output=embed`;
+    viewerStatusEl.textContent = `${p.cctv_name} 실시간 영상을 불러오는 중이에요. 안 뜰 때는 ‘새 창에서 영상 열기’를 누르세요.`;
+    mainVideoEl.src = p.mp4_url;
+    mainVideoEl.load();
+    mainVideoEl.play().catch(() => {});
+  }
+  mainVideoEl.addEventListener("error", () => {
+    viewerStatusEl.textContent = "이 브라우저에서 직접 재생이 막혔거나 서버가 일시 지연 중이에요. ‘새 창에서 영상 열기’를 눌러 주세요.";
+  });
+  mainVideoEl.addEventListener("playing", () => {
+    viewerStatusEl.textContent = "실시간 영상 재생 중 (경기도교통정보센터 제공)";
+  });
+  reloadVidBtn.addEventListener("click", () => selectPoint(activePointId, true));
+
+  function renderRoutes() {
+    let totalAll = 0, doneAll = 0;
+    routeButtonsEl.innerHTML = "";
+    ROUTES.forEach(r => {
+      const done = r.points.filter(pid => isChecked(r.id, pid)).length;
+      const total = r.points.length;
+      totalAll += total; doneAll += done;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "route-btn" + (r.id === activeRouteId ? " active" : "") + (done === total ? " done-all" : "");
+      btn.innerHTML = `<span>${r.id}</span><span class="mini">${done}/${total}</span>`;
+      btn.addEventListener("click", () => {
+        activeRouteId = r.id; resetArmed = false; updateResetBtn();
+        selectPoint(r.points[0]); renderRoutes(); renderRouteDetail();
+      });
+      routeButtonsEl.appendChild(btn);
+    });
+    totalProgressEl.textContent = `${doneAll} / ${totalAll} 확인`;
+  }
+
+  function renderRouteDetail() {
+    const r = ROUTES.find(x => x.id === activeRouteId);
+    if (!r) return;
+    routeTitleEl.textContent = r.label;
+    routeRiskEl.textContent = r.riskText;
+    routeRiskEl.className = "badge " + r.risk;
+    routeSpanEl.textContent = r.span;
+    routeMemoEl.textContent = r.memo;
+    const done = r.points.filter(pid => isChecked(r.id, pid)).length;
+    routeProgressEl.textContent = `${done} / ${r.points.length}`;
+    pointListEl.innerHTML = "";
+    r.points.forEach(pid => {
+      const p = POINTS[pid];
+      const checked = isChecked(r.id, pid);
+      const row = document.createElement("div");
+      row.className = "point-row" + (pid === activePointId ? " selected" : "");
+      const sel = document.createElement("button");
+      sel.type = "button"; sel.className = "point-select";
+      sel.innerHTML = `<span class="point-title">[${p.code}] ${p.name} <span class="badge ${p.badgeType}">${p.badge}</span></span><span class="point-note">${p.note}</span>`;
+      sel.addEventListener("click", () => { selectPoint(pid); renderRouteDetail(); });
+      const chk = document.createElement("button");
+      chk.type = "button"; chk.className = "chk-btn" + (checked ? " checked" : "");
+      chk.setAttribute("aria-label", `${p.name} 확인`);
+      chk.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (checked) localStorage.removeItem(keyFor(r.id, pid));
+        else localStorage.setItem(keyFor(r.id, pid), "1");
+        renderRoutes(); renderRouteDetail();
+      });
+      row.appendChild(sel); row.appendChild(chk);
+      pointListEl.appendChild(row);
+    });
+  }
+
+  function updateResetBtn() {
+    resetBtnEl.textContent = resetArmed ? "한 번 더 누르면 초기화" : "체크 초기화";
+    resetBtnEl.className = "reset-btn" + (resetArmed ? " arm" : "");
+  }
+  resetBtnEl.addEventListener("click", () => {
+    if (!resetArmed) { resetArmed = true; updateResetBtn(); return; }
+    ROUTES.forEach(r => r.points.forEach(pid => localStorage.removeItem(keyFor(r.id, pid))));
+    resetArmed = false; updateResetBtn(); renderRoutes(); renderRouteDetail();
+  });
+
+  function playCardCam(slot, url) {
+    slot.innerHTML = "";
+    const v = document.createElement("video");
+    v.controls = true; v.autoplay = true; v.muted = true; v.playsInline = true; v.src = url;
+    slot.appendChild(v);
+    v.play().catch(() => {});
+  }
+
+  function buildGrid() {
+    allCamGrid.innerHTML = "";
+    Object.values(POINTS).forEach(p => {
+      const card = document.createElement("div");
+      card.className = "cam-card";
+      card.innerHTML = `
+        <div class="cam-head">
+          <div>
+            <div class="cam-title">[${p.code}] ${p.name}</div>
+            <div class="cam-sub">${p.badge} · CCTV: ${p.cctv_name}</div>
+          </div>
+          <a class="ext-go" href="${p.mp4_url}" target="_blank" rel="noopener">새 창</a>
+        </div>
+        <div class="cam-player" data-url="${p.mp4_url}">
+          <button type="button" class="cam-play-btn">영상 재생</button>
+        </div>
+      `;
+      const slot = card.querySelector(".cam-player");
+      card.querySelector(".cam-play-btn").addEventListener("click", () => playCardCam(slot, p.mp4_url));
+      allCamGrid.appendChild(card);
+    });
+  }
+  loadAllBtn.addEventListener("click", () => {
+    document.querySelectorAll(".cam-player").forEach(slot => {
+      if (!slot.querySelector("video")) playCardCam(slot, slot.getAttribute("data-url"));
+    });
+  });
+
+  renderRoutes();
+  renderRouteDetail();
+  selectPoint(activePointId);
+  buildGrid();
+})();
+</script>
+</body>
+</html>
