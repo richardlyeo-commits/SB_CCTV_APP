@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <!--
-  기사 전화번호 검색   버전 : 20261226-01
+  기사 전화번호 검색   버전 : 20261229-01
+  [20261229-01 에서 바뀐 것]
+  - 명단에 없는 사람(정비팀·식당)을 노선 '기타'로 새로 넣을 수 있습니다. 검색에는 나오고 기사 인원수에서는 뺍니다.
+  - 새로 넣기는 '기타'만 됩니다. 기사는 지금처럼 [기사 입력] 앱에서 전입으로 넣습니다.
   [20261226-01 에서 바뀐 것] 맨 위에 다른 메뉴로 가는 메뉴 줄과 탭 아이콘 추가
 
   [20261224-02 에서 바뀐 것]
@@ -59,7 +62,7 @@ button.sub{background:#8892a6}
 <body>
 <div class="wrap">
   <header>
-    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261226-01</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
+    <h1>📞 기사 전화 검색 <small style="font-size:12px;opacity:.85">v20261229-01</small></h1>   <!-- 화면에 보이는 버전 : 고칠 때마다 함께 바꿈 -->
     <input id="q" inputmode="numeric" maxlength="4" placeholder="뒤 4자리" autocomplete="off">
     <!-- 무엇으로 찾을지 고르기 -->
     <div style="margin-top:10px;text-align:center">
@@ -80,9 +83,13 @@ button.sub{background:#8892a6}
     <datalist id="n_names"></datalist>
     <input class="set" id="n_phone" inputmode="tel" placeholder="전화번호 (예: 01012345678)">
     <input class="set" id="n_car" placeholder="차번호 (없으면 비워 두세요)">
+    <!-- 이름이 명단에 없을 때만 보이는 칸 : 정비팀·식당처럼 기사가 아닌 사람 -->
+    <label id="newBox" style="display:none;margin:0 0 8px;font-weight:700">명단에 없는 이름입니다. 노선
+      <select class="set" id="n_route"><option value="">-- 선택 --</option><option value="기타">기타 (정비팀·식당)</option></select>
+    </label>
     <button id="save">저장</button>
     <button id="cancel" class="sub">취소</button>
-    <p style="color:#667;margin:8px 0 0">※ 이름과 노선은 여기서 고치지 않습니다. 노선 이동·전입·전출은 [기사 입력] 앱에서 하세요.</p>
+    <p style="color:#667;margin:8px 0 0">※ 여기서 새로 넣을 수 있는 사람은 '기타'(정비팀·식당)뿐입니다. 기사 추가·노선 이동·전입·전출은 [기사 입력] 앱에서 하세요.</p>
   </details>
 
   <!-- 번호가 비어 있는 기사 모아 보기 -->
@@ -103,7 +110,7 @@ button.sub{background:#8892a6}
 const $ = id => document.getElementById(id);              // 화면의 칸을 찾는 짧은 이름
 const KEY = 'sb_cctv_github';                             // 다른 프로그램과 같은 연결 설정을 함께 씁니다
 const FILE = 'data/drivers.json';                         // 비공개 저장소 안의 자료 파일
-const 기사아님 = ['정비', '식당'];                         // 기사가 아닌 자리 (번호 입력 목록에서 뺌)
+const 기사아님 = ['정비', '식당', '기타'];                 // 기사가 아닌 자리 (인원수·번호 입력 목록에서 뺌)
 let drivers = [];                                         // 기사 명단 (화면을 닫으면 사라짐)
 
 function config(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }
@@ -201,10 +208,16 @@ $('connect').onclick = () => {
 
 // ===== 한 사람의 번호 고치기 =====
 let editing = '';                                             // 고치는 중인 기사의 이름 (비었으면 아무도 안 고치는 중)
+// '명단에 없는 이름' 칸을 보이거나 숨김
+function 새사람칸(켬){
+  $('newBox').style.display = 켬 ? 'block' : 'none';
+  if (!켬) $('n_route').value = '';
+}
 function 고치기시작(이름){
   const d = drivers.find(x => x.name === 이름);
   if (!d) return;
   editing = d.name;
+  새사람칸(false);
   $('n_name').value = d.name;
   $('n_phone').value = d.phone || ''; $('n_car').value = d.car || '';
   $('formTitle').textContent = '✏️ ' + d.name + ' (' + d.route + ') 번호 입력/수정';
@@ -213,6 +226,7 @@ function 고치기시작(이름){
 let 자동채움 = { n_phone:'', n_car:'' };                      // 이름을 골라서 저절로 채워진 값
 function 고치기끝(){
   editing = '';
+  새사람칸(false);
   $('n_name').value = ''; $('n_phone').value = ''; $('n_car').value = '';
   자동채움 = { n_phone:'', n_car:'' };
   $('formTitle').textContent = '✏️ 번호 입력 (아래 목록이나 검색 결과에서 기사를 고르세요)';
@@ -236,8 +250,37 @@ fields.forEach((id, i) => {
   });
 });
 
+// ===== 명단에 없는 사람을 '기타'로 새로 넣기 =====
+async function 기타추가(){
+  const 이름 = $('n_name').value.trim();
+  if (!이름) return alert('먼저 기사를 골라 주세요.');
+  if ($('n_route').value !== '기타') return alert('명단에 없는 이름입니다.\n정비팀·식당이면 노선에서 [기타]를 골라 주세요.\n기사라면 [기사 입력] 앱에서 전입으로 넣어 주세요.');
+  if (!config().토큰) return alert('먼저 [연결 설정]을 해 주세요.');
+  const 전화숫자 = digits($('n_phone').value), 차 = $('n_car').value.trim();
+  if (!/^01\d{8,9}$/.test(전화숫자)) return alert('휴대전화 번호를 정확히 적어 주세요. (예: 01012345678)');
+  const 전화 = '(' + 전화숫자.slice(0,3) + ') ' + 전화숫자.slice(3,-4) + '-' + 전화숫자.slice(-4);
+  $('save').disabled = true;
+  try{
+    const now = await readFile();                             // 저장 직전의 최신 명단
+    const 붙임 = t => String(t || '').replace(/\s/g, '');       // 띄어쓰기만 다른 같은 이름도 찾기
+    const 같은이름 = now.list.find(x => 붙임(x.name) === 붙임(이름));
+    if (같은이름) return alert(같은이름.name + ' (' + 같은이름.route + ') 님이 이미 명단에 있습니다. 이름으로 찾아 고쳐 주세요.');
+    const 같은번호 = now.list.find(x => digits(x.phone) === 전화숫자);
+    if (같은번호) return alert('그 전화번호는 ' + 같은번호.name + ' 님이 이미 쓰고 있습니다.');
+    if (!confirm(이름 + ' 님을 [기타]로 새로 추가할까요?\n\n전화 : ' + 전화 + (차 ? '\n차번호 : ' + 차 : ''))) return;
+    const 새목록 = now.list.concat({ route:'기타', name:이름, phone:전화, car:차 });   // 맨 뒤에 한 명만 더함
+    await writeFile(새목록, now.sha, 이름);
+    drivers = 새목록; 고치기끝(); 할일그리기();
+    say('✅ ' + 이름 + ' 님을 기타로 추가했습니다.');
+    $('q').value = ''; $('qname').value = 이름; search();     // 방금 넣은 사람을 바로 보여 줌
+    alert(이름 + ' 님을 추가했습니다.');
+  }catch(e){
+    alert('저장 실패 (' + e.message + ') - 다른 곳에서 먼저 저장했거나 설정·인터넷 문제일 수 있습니다. 화면을 새로 열고 다시 해 주세요.');
+  }finally{ $('save').disabled = false; }
+}
+
 $('save').onclick = async () => {
-  if (!editing) return alert('먼저 기사를 골라 주세요.');
+  if (!editing) return 기타추가();
   if (!config().토큰) return alert('먼저 [연결 설정]을 해 주세요.');
   const 이름 = editing;
   const 새전화숫자 = digits($('n_phone').value), 새차 = $('n_car').value.trim();
@@ -410,6 +453,7 @@ $('n_name').addEventListener('input', () => {
   자동채움 = { n_phone:'', n_car:'' };
   const d = drivers.find(x => x.name === 이름);
   editing = d ? d.name : '';
+  새사람칸(!d && 이름 !== '' && drivers.length > 0);
   $('formTitle').textContent = d ? '✏️ ' + d.name + ' (' + d.route + ') 번호 입력/수정'
     : '✏️ 번호 입력 (기사명을 적거나 아래 목록에서 고르세요)';
   if (!d) return;
