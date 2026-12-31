@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261231-01
+  버전 : v20261231-02
+  (20261231-02 : 차량 고장 목록의 줄에 '고장 입력한 날'도 함께 표시 - 발생일과 다를 때만)
   (20261231-01 : 고장·수리 입력에서 차량번호를 고르면 그 차의 '수리 전' 고장 내역이 아래에 나타나고, 누르면 입력칸에 불러와 수리 내역만 적게 함)
   (20261227-01 : '차량 명단'을 메인의 [차량 관리] 메뉴로 옮김 / 주소 끝 #car #fault #list #pack 으로 바로 열기)
   (20261226-01 : 화면 맨 위에 다른 메뉴로 가는 메뉴 줄과 탭 아이콘 추가)
@@ -291,7 +292,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261231-01</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261231-02</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -1136,6 +1137,12 @@ function 짧게글(글, 길이){
   const 한줄 = String(글 || '').replace(/\s+/g, ' ').trim();
   return 한줄.length > 길이 ? 한줄.slice(0, 길이) + '…' : 한줄;
 }
+// 고장을 입력한 날(created)이 고장 발생일과 다를 때만 작게 덧붙임 (예: 지난 종이 기록을 나중에 입력한 경우)
+function 입력한날글(x){
+  if (!x.created) return '';
+  const 입력일 = 날짜글(x.created);
+  return (입력일 !== String(x.발생일 || '')) ? ' <span class="hint">(입력 ' + 안전글자(입력일) + ')</span>' : '';
+}
 function 차고장목록그리기(){
   const 칸 = $('car_faults');
   if (!칸) return;
@@ -1153,7 +1160,7 @@ function 차고장목록그리기(){
     html += '<div class="hint" style="margin:2px 0 0 0;">수리 내역을 적으려면 해당 줄을 눌러 입력칸에 불러오세요</div>';
     수리전.forEach(x => {
       html += '<button type="button" class="cf-item" data-cf="' + 안전글자(x.id) + '"><span class="cf-go">수리 입력 ▶</span>' +
-              '<b>' + 안전글자(x.발생일 || '') + '</b> · ' + 안전글자(짧게글(x.고장내역, 60)) + '</button>';
+              '<b>' + 안전글자(x.발생일 || '') + '</b>' + 입력한날글(x) + ' · ' + 안전글자(짧게글(x.고장내역, 60)) + '</button>';
     });
   } else {
     html += '<div class="hint" style="margin:2px 0 0 0;">새 고장이면 아래 칸을 적어 등록하세요</div>';
