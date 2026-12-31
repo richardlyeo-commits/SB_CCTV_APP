@@ -2,7 +2,8 @@
 <!--
   ===================================================================
   영업소 CCTV 관리
-  버전 : v20261231-02
+  버전 : v20261231-03
+  (20261231-03 : 차량을 고르면 수리 전 고장이 1건일 때 발생일·고장 내역을 입력칸에 자동으로 불러옴 / 2건 이상이면 줄을 눌러 고름)
   (20261231-02 : 차량 고장 목록의 줄에 '고장 입력한 날'도 함께 표시 - 발생일과 다를 때만)
   (20261231-01 : 고장·수리 입력에서 차량번호를 고르면 그 차의 '수리 전' 고장 내역이 아래에 나타나고, 누르면 입력칸에 불러와 수리 내역만 적게 함)
   (20261227-01 : '차량 명단'을 메인의 [차량 관리] 메뉴로 옮김 / 주소 끝 #car #fault #list #pack 으로 바로 열기)
@@ -292,7 +293,7 @@
 <body>
 <div class="wrap">
 
-  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261231-02</span></h1>
+  <h1 class="no-print">📹 영업소 CCTV 관리 <span class="badge" id="version_badge">v20261231-03</span></h1>
   <div class="pill no-print" style="cursor:pointer" title="누르면 저장 설정으로 이동합니다" onclick="왼쪽메뉴('save')"><span class="dot" id="sync_dot"></span><span id="sync_text">저장 위치 확인 중…</span></div>
   <p class="sub no-print">
     고장이 생기면 등록하고, 수리가 끝나면 수리 내역을 적습니다. 기록은 지워지지 않고 계속 쌓입니다.
@@ -332,7 +333,7 @@
       </div>
       <div>
         <label>차량번호 <span class="hint">필수</span></label>
-        <select id="f_car" onchange="차고장목록그리기(); 현황판그리기()"></select>
+        <select id="f_car" onchange="차량고름(); 현황판그리기()"></select>
       </div>
     </div>
     <!-- 차량번호를 고르면 그 차의 '수리 전' 고장 내역이 여기에 나타납니다 -->
@@ -1143,6 +1144,37 @@ function 입력한날글(x){
   const 입력일 = 날짜글(x.created);
   return (입력일 !== String(x.발생일 || '')) ? ' <span class="hint">(입력 ' + 안전글자(입력일) + ')</span>' : '';
 }
+
+// ----- 차량을 고르면 : 수리 전 고장이 딱 1건이면 발생일·고장 내역을 입력칸에 자동으로 불러옴 -----
+let 자동불러옴 = false;   // 사람이 누른 게 아니라 '차량 선택'으로 자동으로 불러온 상태인지
+function 오늘발생일넣기(){
+  const 오늘 = new Date();
+  $('d_yy').value = String(오늘.getFullYear()).slice(2);
+  $('d_mm').value = String(오늘.getMonth()+1).padStart(2,'0');
+  $('d_dd').value = String(오늘.getDate()).padStart(2,'0');
+  날짜미리보기('d','d_preview');
+}
+function 차량고름(){
+  // 앞 차에서 자동으로 불러온 내용이 남아 있으면 먼저 치움 (다른 차 기록을 잘못 고치지 않도록)
+  if (자동불러옴 && 수정중){
+    const 지금차 = $('f_car').value;
+    폼비우기(false);
+    오늘발생일넣기();
+    $('f_car').value = 지금차;
+  }
+  자동불러옴 = false;
+  차고장목록그리기();
+  // 새 고장을 적던 중이면 건드리지 않음 : 고장 내역·수리 칸이 비어 있을 때만 자동으로 불러옴
+  const 차 = $('f_car').value;
+  if (!차 || 수정중) return;
+  if ($('f_fault').value.trim() || $('f_repair').value.trim()) return;
+  const 수리전 = 고장목록.filter(x => String(x.차량번호) === String(차) && !x.수리일);
+  if (수리전.length !== 1) return;                       // 0건이면 새 고장, 2건 이상이면 줄을 눌러 고름
+  한줄수정(수리전[0].id, true);
+  자동불러옴 = true;
+  차고장목록그리기();
+  알림('이 차의 수리 전 고장을 불러왔습니다. 새 고장을 등록하려면 [수정 취소]를 누르세요.');
+}
 function 차고장목록그리기(){
   const 칸 = $('car_faults');
   if (!칸) return;
@@ -1179,13 +1211,14 @@ document.addEventListener('click', function(e){
   차고장고르기(단추.dataset.cf);
 });
 function 차고장고르기(id){
+  자동불러옴 = false;
   한줄수정(id);                      // 기존 '수정' 기능을 그대로 사용 (입력칸 채우고 수정 모드로)
   차고장목록그리기();                // 수정 중에는 목록을 숨김
   const 칸 = $('r_yy');
   if (칸){ try{ 칸.scrollIntoView({ behavior:'smooth', block:'center' }); }catch(e){} 칸.focus(); }
 }
 
-function 한줄수정(id){
+function 한줄수정(id, 조용히){
   왼쪽메뉴('fault');   // 고치려면 입력 칸이 보여야 하므로 입력 메뉴로 이동
   const 기록 = 고장목록.find(x => x.id === id);
   if (!기록){ 알림('그 기록을 찾지 못했습니다.'); return; }
@@ -1202,8 +1235,10 @@ function 한줄수정(id){
   $('editbar').classList.remove('hidden');
   $('save_btn').textContent = '수정 저장';
   $('warnbox').classList.add('hidden');
-  $('save_btn').scrollIntoView({ behavior:'smooth', block:'center' });
-  알림('기록을 입력칸에 불러왔습니다. 고친 뒤 [수정 저장]을 누르세요.');
+  if (!조용히){
+    $('save_btn').scrollIntoView({ behavior:'smooth', block:'center' });
+    알림('기록을 입력칸에 불러왔습니다. 고친 뒤 [수정 저장]을 누르세요.');
+  }
 }
 
 function 수정취소(){ 수정중 = null; 폼비우기(false); 차고장목록그리기(); 알림('수정을 취소했습니다.'); }
@@ -1218,6 +1253,7 @@ async function 한줄삭제(id){
 
 function 폼비우기(알려줄지){
   수정중 = null;
+  자동불러옴 = false;
   $('editbar').classList.add('hidden');
   $('save_btn').textContent = '등록';
   ['f_fault','f_repair','f_memo'].forEach(id => $(id).value = '');
